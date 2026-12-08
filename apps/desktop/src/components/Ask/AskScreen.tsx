@@ -104,51 +104,53 @@ export default function AskScreen({ initialQuestion = "", onSubmit, activeTask }
   const dayLabel = now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 
   return (
-    <div className={styles.root}>
-      {/* Suggestions section */}
-      <div className={styles.section}>
-        <span className={styles.sectionLabel}>TRY</span>
-        <div className={styles.pills}>
-          {SUGGESTIONS.map((s) => (
-            <button
-              key={s.label}
-              className={styles.pill}
-              onClick={() => handleSuggestion(s)}
-            >
-              {s.label}
-              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden
-                style={{ opacity: 0.5, flexShrink: 0 }}>
-                <path d="M2 8L8 2M8 2H4M8 2V6"
-                  stroke="currentColor" strokeWidth="1.2"
-                  strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-          ))}
+    <div className={styles.root} data-testid="screen-ask">
+      <div className={styles.mainGrid}>
+        {/* Suggestions section */}
+        <div className={styles.section}>
+          <span className={styles.sectionLabel}>TRY</span>
+          <div className={styles.pills}>
+            {SUGGESTIONS.map((s) => (
+              <button
+                key={s.label}
+                className={styles.pill}
+                onClick={() => handleSuggestion(s)}
+              >
+                {s.label}
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden
+                  style={{ opacity: 0.5, flexShrink: 0 }}>
+                  <path d="M2 8L8 2M8 2H4M8 2V6"
+                    stroke="currentColor" strokeWidth="1.2"
+                    strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            ))}
+          </div>
+          <div className={styles.shortcuts}>
+            <span className={styles.kbd}>↵</span>
+            <span className={styles.shortcutLabel}>to send</span>
+            <span className={styles.kbd}>esc</span>
+            <span className={styles.shortcutLabel}>to close</span>
+          </div>
         </div>
-        <p className={styles.hint}>
-          Lumi answers, then opens the view or the task for you.
-        </p>
-        <div className={styles.shortcuts}>
-          <span className={styles.kbd}>↵</span>
-          <span className={styles.shortcutLabel}>to send</span>
-          <span className={styles.kbd}>esc</span>
-          <span className={styles.shortcutLabel}>to close</span>
-        </div>
-      </div>
 
-      {/* Context panel */}
-      <div className={styles.contextPanel}>
-        <div className={styles.contextHeader}>
-          <span className={styles.contextTitle}>IN CONTEXT</span>
-          <span className={styles.contextNote}>only when you ask</span>
+        {/* Context panel */}
+        <div className={styles.contextPanel}>
+          <div className={styles.contextHeader}>
+            <span className={styles.contextTitle}>IN CONTEXT</span>
+            <span className={styles.contextNote}>only when you ask</span>
+          </div>
+          <div className={styles.contextRow}>
+            <span className={styles.contextKey}>DAY</span>
+            <span className={styles.contextValue}>{dayLabel} · 3 things, 1 due 23:59</span>
+          </div>
+          <p className={styles.hint}>
+            Lumi answers, then opens the view or the task for you.
+          </p>
+          <p className={styles.contextPrivacy}>
+            Reads the file, never writes the solution. No chat history, no feed.
+          </p>
         </div>
-        <div className={styles.contextRow}>
-          <span className={styles.contextKey}>DAY</span>
-          <span className={styles.contextValue}>{dayLabel} · 3 things, 1 due 23:59</span>
-        </div>
-        <p className={styles.contextPrivacy}>
-          Reads the file, never writes the solution. No chat history, no feed.
-        </p>
       </div>
 
       {/* Ask bar */}

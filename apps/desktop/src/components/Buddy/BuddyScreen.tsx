@@ -21,6 +21,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import styles from "./BuddyScreen.module.css";
+import avatarUrl from "../../assets/avatar.svg?url";
 import type { Task } from "../../lib/useTodayTasks";
 import { useBuddy, SEED_BUDDY, type OutcomeChoice, type ReportReason } from "../../lib/useBuddy";
 
@@ -68,80 +69,73 @@ function BuddyCardView({
   const identityLabel = firstName ? `${firstName} · ${year}` : `${year} · ${course}`;
 
   return (
-    <div className={styles.cardBody}>
-      {/* Buddy identity row */}
-      <div className={styles.identityRow}>
-        <BuddyAvatar initials={initials} />
-        <div className={styles.identityInfo}>
-          <span className={styles.identityName}>{identityLabel}</span>
-          <span className={styles.identityMeta}>free {slot}</span>
+    <div className={styles.twoCol}>
+      {/* Left column: person card + lumi note */}
+      <div className={styles.personCol}>
+        <div className={styles.identityRow}>
+          <BuddyAvatar initials={initials} />
+          <div className={styles.identityInfo}>
+            <span className={styles.identityName}>{identityLabel}</span>
+            <span className={styles.identityMeta}>free {slot}</span>
+          </div>
+          <span className={styles.hobbyChip}>{hobby}</span>
         </div>
-        <span className={styles.hobbyChip}>{hobby}</span>
-      </div>
 
-      {/* Description */}
-      <p className={styles.description}>
-        Same course ({course}), same hobby. Free {slot} — not tonight, and that is fine.
-      </p>
-
-      {/* Slot pills — instant only appears when ≥3 online; hidden completely otherwise */}
-      <div className={styles.pillRow}>
-        <span className={styles.pill}>45 min</span>
-        <span className={styles.pill}>cameras off</span>
-        {instantAvail && (
-          <button
-            type="button"
-            className={styles.pillActive}
-            onClick={onJoinInstant}
-            disabled={posting}
-            aria-label={`Join instant room (${instantCount} in)`}
-            title="3+ online on this task — join instant room"
-          >
-            {instantCount} in · join now
-          </button>
-        )}
-      </div>
-
-      {/* CTA row */}
-      <div className={styles.ctaRow}>
-        <button
-          className={styles.ctaPrimary}
-          onClick={onBook}
-          disabled={posting}
-          aria-label="Book Thursday 19:00 huddle"
-        >
-          Book Thursday
-        </button>
-        <button
-          className={styles.ctaSecondary}
-          onClick={onAsync}
-          disabled={posting}
-          aria-label="Leave an async question"
-        >
-          Leave a question
-        </button>
-      </div>
-
-      {/* Tone sentence */}
-      <p className={styles.tone}>No feed, no browsing. One person, from this task.</p>
-
-      {/* Lumi note */}
-      <div className={styles.lumiNote}>
-        <span className={styles.lumiNoteAvatar} aria-hidden>
-          <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-            <circle cx="11" cy="11" r="11" fill="var(--accent-orange, #f5b84b)" />
-            <circle cx="7.5" cy="10" r="1.6" fill="var(--bg-canvas)" />
-            <circle cx="14.5" cy="10" r="1.6" fill="var(--bg-canvas)" />
-            <path d="M7.5 15 Q11 17.5 14.5 15" stroke="var(--bg-canvas)" strokeWidth="1.4" fill="none" strokeLinecap="round" />
-          </svg>
-        </span>
-        <p className={styles.lumiNoteText}>
-          One offer, not a feed. If you say no, it is not repeated — and you stay counted anonymously.
+        <p className={styles.description}>
+          Same course ({course}), same hobby. Free {slot} — not tonight, and that is fine.
         </p>
+
+        <div className={styles.lumiNote}>
+          <span className={styles.lumiNoteAvatar} aria-hidden>
+            <img src={avatarUrl} width={22} height={22} alt="" draggable={false} style={{ display: "block", borderRadius: "50%" }} />
+          </span>
+          <p className={styles.lumiNoteText}>
+            One offer, not a feed. If you say no, it is not repeated — and you stay counted anonymously.
+          </p>
+        </div>
       </div>
 
-      {/* Footer attribution */}
-      <p className={styles.attribution}>for "{taskTitle}"</p>
+      {/* Right column: pills + CTAs + tone */}
+      <div className={styles.stageCol}>
+        <div className={styles.pillRow}>
+          <span className={styles.pill}>45 min</span>
+          <span className={styles.pill}>cameras off</span>
+          {instantAvail && (
+            <button
+              type="button"
+              className={styles.pillActive}
+              onClick={onJoinInstant}
+              disabled={posting}
+              aria-label={`Join instant room (${instantCount} in)`}
+              title="3+ online on this task — join instant room"
+            >
+              {instantCount} in · join now
+            </button>
+          )}
+        </div>
+
+        <div className={styles.ctaCol}>
+          <button
+            className={styles.ctaPrimary}
+            onClick={onBook}
+            disabled={posting}
+            aria-label="Book Thursday 19:00 huddle"
+          >
+            Book Thursday
+          </button>
+          <button
+            className={styles.ctaSecondary}
+            onClick={onAsync}
+            disabled={posting}
+            aria-label="Leave an async question"
+          >
+            Leave a question
+          </button>
+        </div>
+
+        <p className={styles.tone}>No feed, no browsing. One person, from this task.</p>
+        <p className={styles.attribution}>for "{taskTitle}"</p>
+      </div>
     </div>
   );
 }

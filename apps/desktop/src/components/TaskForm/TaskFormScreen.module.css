@@ -30,19 +30,23 @@
   color: var(--text-muted);
 }
 
-/* ---- Scroll area ---------------------------------------------------- */
-.scroll {
+/* ---- Two-column grid (Spec 18) ------------------------------------ */
+.grid {
   flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 8px 16px 4px;
-  scrollbar-width: none;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 10px 16px;
+  overflow: hidden;
+}
+
+.col {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-height: 0;
 }
-
-.scroll::-webkit-scrollbar { display: none; }
 
 /* ---- Field group ---------------------------------------------------- */
 .fieldGroup {
@@ -144,11 +148,10 @@
 
 /* ---- Actions -------------------------------------------------------- */
 .actions {
+  margin-top: auto;
   display: flex;
   gap: 8px;
-  padding: 8px 16px 10px;
   flex-shrink: 0;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .cancelBtn {

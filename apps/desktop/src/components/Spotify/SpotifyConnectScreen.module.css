@@ -30,28 +30,34 @@
   color: var(--text-muted);
 }
 
-/* ---- Scroll area --------------------------------------------------- */
-.scroll {
+/* ---- Two-column grid (Spec 18) ------------------------------------- */
+.grid {
   flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 10px 16px 4px;
-  scrollbar-width: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 18px;
+  padding: 10px 16px;
+  align-items: center;
 }
 
-.scroll::-webkit-scrollbar { display: none; }
+.infoBox {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 
 /* ---- CTA block ----------------------------------------------------- */
 .cta {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  padding: 8px 0 4px;
-  text-align: center;
+  text-align: left;
 }
 
 .ctaIcon {
@@ -107,9 +113,10 @@
 .actions {
   display: flex;
   gap: 8px;
-  padding: 8px 16px 10px;
+  margin-top: 6px;
+  width: 100%;
+  max-width: 280px;
   flex-shrink: 0;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .notNowBtn {

@@ -1,5 +1,12 @@
 import { useState, useCallback, useEffect } from "react";
 import styles from "./Panel.module.css";
+// Spec 18: SVG icon assets via Vite ?url import
+import avatarUrl from "../../assets/avatar.svg?url";
+import iconCalendar from "../../assets/icon-calendar.svg?url";
+import iconTasks from "../../assets/icon-tasks.svg?url";
+import iconBuddy from "../../assets/icon-buddy.svg?url";
+import iconScreen from "../../assets/icon-screen.svg?url";
+import iconSettings from "../../assets/icon-settings.svg?url";
 import type { PanelScreen } from "../../lib/shellState";
 import type { DemoState } from "../../lib/useDemoMode";
 import { toLocalISO, type Task, type TodayTasksResult } from "../../lib/useTodayTasks";
@@ -96,14 +103,20 @@ interface PanelProps {
   onNudgeContextChange?: (taskLabel: string, timeLeft: string) => void;
 }
 
-// Buddy is intentionally excluded from global nav — spec 07 AC #1:
-// "Layar buddy tidak bisa diakses kecuali dari task/answer; tidak ada nav global ke buddy."
-const APP_ICONS: Array<{ id: PanelScreen | "settings" | "close"; label: string }> = [
-  { id: "settings",   label: "Settings" },
-  { id: "home",       label: "Calendar" },
-  { id: "home",       label: "Tasks"    },
-  { id: "ask",        label: "Screen"   },
-  { id: "close",      label: "Close"    },
+// Spec 18: top-bar icon order: Settings → Calendar · Tasks · Buddy · Screen → Close
+// Buddy is excluded from global nav (spec 07) — the icon acts as a visual element only
+const APP_ICONS: Array<{
+  id: PanelScreen | "settings" | "close";
+  label: string;
+  icon: string; // SVG URL
+  nav?: PanelScreen | "settings" | "close";
+}> = [
+  { id: "settings", label: "Settings", icon: iconSettings, nav: "settings" },
+  { id: "home",     label: "Calendar", icon: iconCalendar },
+  { id: "home",     label: "Tasks",    icon: iconTasks    },
+  { id: "buddy",    label: "Buddy",    icon: iconBuddy    }, // visible-only, no global nav
+  { id: "ask",      label: "Screen",   icon: iconScreen   },
+  { id: "close",    label: "Close",    icon: ""            }, // drawn inline
 ];
 
 export default function Panel({
@@ -135,6 +148,8 @@ export default function Panel({
   const { settings, saveSetting } = useSettings();
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
+  /** Bottom bar quick-ask text on Home screen */
+  const [bottomAskValue, setBottomAskValue] = useState<string>("");
   /** Spec 05: last submitted question (for Answer screen) */
   const [activeQuestion, setActiveQuestion] = useState<string>("");
   /** Spec 17: pending task that needs permission before opening Answer */
@@ -477,6 +492,10 @@ export default function Panel({
               focusTimer.stop();
               navigateTo("checkin");
             }}
+            onGiveUp={() => {
+              focusTimer.stop();
+              navigateTo("home");
+            }}
             onDeferToTomorrow={activeTask ? () => {
               focusTimer.stop();
               todayTasks.deferToTomorrow(activeTask.id);
@@ -784,19 +803,46 @@ export default function Panel({
     }
   }
 
+  // Spec 18: contextual bottom bar status (use unique phrasing to avoid matching screen-internal text)
+  function getStatusText(): string {
+    switch (screen) {
+      case "home":      return "Today · ready";
+      case "ask":       return "Ask anything";
+      case "answer":    return "Reading…";
+      case "focus":     return "Focus session";
+      case "checkin":   return "Check-in";
+      case "done":      return "Session done";
+      case "buddy":     return "Finding buddy";
+      case "session":   return "In session";
+      case "settings":  return "Settings";
+      case "profile":   return "Edit profile";
+      case "spotify":
+      case "spotify-lyrics": return "Spotify";
+      case "offline":   return "Offline mode";
+      case "nudge":     return "Due soon";
+      case "permission": return "Screen access";
+      default:          return "Ready";
+    }
+  }
+
+  const activeSpotifyTrack = SPOTIFY_TRACKS[spotifyTrackIndex];
+
   return (
     <div className={styles.overlay}>
       <div className={styles.panel}>
         {/* Top bar — 56px */}
         <header className={styles.topBar}>
           <div className={styles.topBarLeft}>
+            {/* Spec 18: dot-face orange avatar with breathing animation */}
             <span className={styles.avatar} aria-hidden>
-              <svg width="27" height="27" viewBox="0 0 27 27" fill="none">
-                <circle cx="13.5" cy="13.5" r="13.5" fill="var(--accent-orange)" />
-                <circle cx="9.5"  cy="12" r="2" fill="var(--bg-canvas)" />
-                <circle cx="17.5" cy="12" r="2" fill="var(--bg-canvas)" />
-                <path d="M9 18 Q13.5 21 18 18" stroke="var(--bg-canvas)" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-              </svg>
+              <img
+                src={avatarUrl}
+                width={27}
+                height={27}
+                alt=""
+                className={styles.avatarImg}
+                draggable={false}
+              />
             </span>
             <div className={styles.topBarText}>
               <span className={styles.topBarTitle}>Lumi</span>
@@ -804,31 +850,50 @@ export default function Panel({
             </div>
           </div>
 
-          {/* App icon bar (right) */}
-          <nav className={styles.iconRow} aria-label="App icons">
-            {APP_ICONS.map((icon) => (
+          <div className={styles.topBarRight}>
+            {/* Spec 18: Spotify mini pill in top bar when connected */}
+            {settings.spotify_connected && (
               <button
-                key={icon.label}
-                className={`${styles.iconBtn} ${icon.id === "close" ? styles.iconClose : ""}`}
-                aria-label={icon.label}
-                onClick={() => {
-                  if (icon.id === "close") onClose();
-                  else if (icon.label === "Settings") navigateTo("settings");
-                  else if (icon.label === "Calendar") handleSwitchTab("calendar");
-                  else if (icon.label === "Tasks") handleSwitchTab("tasks");
-                  else if (icon.id !== "settings") navigateTo(icon.id as PanelScreen);
-                }}
+                type="button"
+                className={styles.spotifyPill}
+                onClick={() => navigateTo("spotify")}
+                aria-label={`Spotify: ${activeSpotifyTrack.title}`}
               >
-                <span className={styles.iconGlyph} aria-hidden>
-                  {icon.id === "close"           ? "✕"  :
-                   icon.label === "Settings"     ? "⚙"  :
-                   icon.label === "Calendar"     ? "📅" :
-                   icon.label === "Tasks"        ? "✓"  :
-                   icon.label === "Screen"       ? "⬜" : "?"}
-                </span>
+                <span
+                  className={`${styles.spotifyDot} ${spotifyPlaying ? styles.spotifyDotPlaying : ""}`}
+                  aria-hidden
+                />
+                <span className={styles.spotifyPillText}>{activeSpotifyTrack.title}</span>
               </button>
-            ))}
-          </nav>
+            )}
+
+            {/* Spec 18: App icon bar (right) — SVG icons via <img> */}
+            <nav className={styles.iconRow} aria-label="App icons">
+              {APP_ICONS.map((icon) => (
+                <button
+                  key={icon.label}
+                  className={`${styles.iconBtn} ${icon.id === "close" ? styles.iconClose : ""}`}
+                  aria-label={icon.label}
+                  onClick={() => {
+                    if (icon.id === "close") onClose();
+                    else if (icon.label === "Settings") navigateTo("settings");
+                    else if (icon.label === "Calendar") handleSwitchTab("calendar");
+                    else if (icon.label === "Tasks") handleSwitchTab("tasks");
+                    else if (icon.label === "Buddy") { /* no global nav — spec 07 */ }
+                    else if (icon.label === "Screen") navigateTo("ask");
+                  }}
+                >
+                  {icon.id === "close" ? (
+                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden>
+                      <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                    </svg>
+                  ) : (
+                    <img src={icon.icon} width={18} height={18} alt="" draggable={false} />
+                  )}
+                </button>
+              ))}
+            </nav>
+          </div>
         </header>
 
         {/* Body — flex fill between top bar and bottom bar */}
@@ -874,10 +939,104 @@ export default function Panel({
           )}
         </main>
 
-        {/* Bottom bar — 38px */}
+        {/* Spec 18: Bottom bar — 38px with contextual status & quick actions */}
         <footer className={styles.bottomBar}>
           <span className={styles.statusDot} aria-hidden />
-          <span className={styles.statusText}>Ready</span>
+          <span className={styles.statusText}>{getStatusText()}</span>
+
+          <div className={styles.bottomActions}>
+            {screen === "home" && (
+              <>
+                <input
+                  type="text"
+                  className={styles.bottomAskInput}
+                  placeholder="Ask Lumi…"
+                  aria-label="Ask Lumi"
+                  value={bottomAskValue}
+                  onChange={(e) => setBottomAskValue(e.target.value)}
+                  onClick={() => handleAsk(bottomAskValue.trim() || undefined)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && bottomAskValue.trim()) {
+                      const q = bottomAskValue.trim();
+                      setBottomAskValue("");
+                      handleAskSubmit(q);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className={styles.bottomBtn}
+                  onClick={() => navigateTo("profile")}
+                >
+                  Your profile
+                </button>
+              </>
+            )}
+            {screen === "answer" && (
+              <button
+                type="button"
+                className={styles.bottomBtn}
+                onClick={() => handleAsk()}
+              >
+                Ask follow-up
+              </button>
+            )}
+            {screen === "focus" && (
+              <>
+                <button
+                  type="button"
+                  className={styles.bottomBtn}
+                  onClick={focusTimer.togglePause}
+                >
+                  {focusTimer.paused ? "Resume" : "Pause"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.bottomBtn}
+                  onClick={() => {
+                    focusTimer.stop();
+                    navigateTo("checkin");
+                  }}
+                >
+                  Done early
+                </button>
+              </>
+            )}
+            {screen === "settings" && (
+              <button
+                type="button"
+                className={styles.bottomBtn}
+                onClick={() => navigateTo("profile")}
+              >
+                Your profile
+              </button>
+            )}
+            {(screen === "spotify" || screen === "spotify-lyrics") && (
+              <button
+                type="button"
+                className={styles.bottomBtn}
+                onClick={handleSpotifyTogglePlay}
+              >
+                {spotifyPlaying ? "Pause" : "Play"}
+              </button>
+            )}
+            {(screen === "ask" ||
+              screen === "buddy" ||
+              screen === "profile" ||
+              screen === "task-new" ||
+              screen === "task-edit" ||
+              screen === "calendar-connect" ||
+              screen === "calendar-connected" ||
+              screen === "spotify-connect") && (
+              <button
+                type="button"
+                className={styles.bottomBtn}
+                onClick={() => navigateTo("home")}
+              >
+                Home
+              </button>
+            )}
+          </div>
         </footer>
       </div>
     </div>

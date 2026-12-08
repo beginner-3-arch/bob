@@ -44,98 +44,99 @@ export default function SpotifyScreen({
         <span className={styles.headerSub}>{statusLabel}</span>
       </div>
 
-      <div className={styles.scroll}>
-        {/* ---- Album art + track info ---- */}
-        <div className={styles.trackBlock}>
-          <div
-            className={styles.art}
-            style={{ background: track.artColor }}
-            aria-hidden
-          >
-            <span className={styles.artNote}>♪</span>
-          </div>
-          <div className={styles.trackInfo}>
-            <span className={styles.nowLabel}>{nowLabel}</span>
-            <span className={styles.trackTitle}>{track.title}</span>
-            <span className={styles.trackArtist}>{track.artist} · {track.mix}</span>
-          </div>
-        </div>
-
-        {/* ---- Progress ---- */}
-        <div className={styles.progressRow}>
-          <span className={styles.timeLabel}>{track.position}</span>
-          <div className={styles.progressBar} role="progressbar" aria-valuenow={Math.round(track.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-            <div className={styles.progressFill} style={{ width: `${track.progress * 100}%` }} />
-          </div>
-          <span className={styles.timeLabel}>{track.duration}</span>
-        </div>
-
-        {/* ---- Controls ---- */}
-        <div className={styles.controls}>
-          <button
-            type="button"
-            className={styles.ctrlBtn}
-            aria-label="Previous"
-            onClick={onPrev}
-            data-testid="spotify-prev"
-          >
-            ⏮
-          </button>
-          <button
-            type="button"
-            className={`${styles.ctrlBtn} ${styles.ctrlPlay}`}
-            aria-label={playing ? "Pause" : "Play"}
-            onClick={onTogglePlay}
-            data-testid="spotify-play-pause"
-          >
-            {playing ? "⏸" : "▶"}
-          </button>
-          <button
-            type="button"
-            className={styles.ctrlBtn}
-            aria-label="Next"
-            onClick={onNext}
-            data-testid="spotify-next"
-          >
-            ⏭
-          </button>
-          <button
-            type="button"
-            className={styles.lyricsBtn}
-            onClick={onLyrics}
-            data-testid="spotify-lyrics-btn"
-          >
-            Lyrics
-          </button>
-        </div>
-
-        {/* ---- UP NEXT ---- */}
-        <div className={styles.upNextSection}>
-          <span className={styles.sectionLabel}>UP NEXT</span>
-          <div className={styles.upNextTrack}>
+      <div className={styles.grid}>
+        {/* ---- Left column: Art + Meta + Progress ---- */}
+        <div className={styles.leftCol}>
+          <div className={styles.trackBlock}>
             <div
-              className={styles.upNextArt}
-              style={{ background: nextTrack.artColor }}
+              className={styles.art}
+              style={{ background: track.artColor }}
               aria-hidden
-            />
-            <div className={styles.upNextInfo}>
-              <span className={styles.upNextTitle}>{nextTrack.title}</span>
-              <span className={styles.upNextArtist}>{nextTrack.artist}</span>
+            >
+              <span className={styles.artNote}>♪</span>
+            </div>
+            <div className={styles.trackInfo}>
+              <span className={styles.nowLabel}>{nowLabel}</span>
+              <span className={styles.trackTitle}>{track.title}</span>
+              <span className={styles.trackArtist}>{track.artist} · {track.mix}</span>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* ---- Disconnect ---- */}
-      <div className={styles.footer}>
-        <button
-          type="button"
-          className={styles.disconnectBtn}
-          onClick={onDisconnect}
-          data-testid="spotify-disconnect"
-        >
-          Disconnect
-        </button>
+          <div className={styles.progressRow}>
+            <span className={styles.timeLabel}>{track.position}</span>
+            <div className={styles.progressBar} role="progressbar" aria-valuenow={Math.round(track.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+              <div className={styles.progressFill} style={{ width: `${track.progress * 100}%` }} />
+            </div>
+            <span className={styles.timeLabel}>{track.duration}</span>
+          </div>
+        </div>
+
+        {/* ---- Right column: Controls + UP NEXT + Disconnect ---- */}
+        <div className={styles.rightCol}>
+          <div className={styles.controls}>
+            <button
+              type="button"
+              className={styles.ctrlBtn}
+              aria-label="Previous"
+              onClick={onPrev}
+              data-testid="spotify-prev"
+            >
+              ⏮
+            </button>
+            <button
+              type="button"
+              className={`${styles.ctrlBtn} ${styles.ctrlPlay}`}
+              aria-label={playing ? "Pause" : "Play"}
+              onClick={onTogglePlay}
+              data-testid="spotify-play-pause"
+            >
+              {playing ? "⏸" : "▶"}
+            </button>
+            <button
+              type="button"
+              className={styles.ctrlBtn}
+              aria-label="Next"
+              onClick={onNext}
+              data-testid="spotify-next"
+            >
+              ⏭
+            </button>
+            <button
+              type="button"
+              className={styles.lyricsBtn}
+              onClick={onLyrics}
+              data-testid="spotify-lyrics-btn"
+            >
+              Lyrics
+            </button>
+          </div>
+
+          <div className={styles.upNextSection}>
+            <span className={styles.sectionLabel}>UP NEXT</span>
+            <div className={styles.upNextTrack}>
+              <div
+                className={styles.upNextArt}
+                style={{ background: nextTrack.artColor }}
+                aria-hidden
+              />
+              <div className={styles.upNextInfo}>
+                <span className={styles.upNextTitle}>{nextTrack.title}</span>
+                <span className={styles.upNextArtist}>{nextTrack.artist}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className={styles.footer}>
+            <button
+              type="button"
+              className={styles.disconnectBtn}
+              onClick={onDisconnect}
+              data-testid="spotify-disconnect"
+            >
+              Disconnect
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

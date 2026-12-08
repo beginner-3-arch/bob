@@ -1,17 +1,51 @@
-/* ProfileEditScreen — Spec 12 §Profile edit (screen 30) */
+/* ProfileEditScreen — Spec 12 · Spec 18 (two-column form · visible) */
 
 .root {
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  padding: 8px 16px;
 }
 
-.scroll {
-  flex: 1;
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 250px;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+}
+
+.formCol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
   overflow-y: auto;
-  overflow-x: hidden;
-  padding: 0 16px 8px;
+  scrollbar-width: none;
+}
+
+.formCol::-webkit-scrollbar {
+  display: none;
+}
+
+.inlineFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sideCol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
 }
 
 /* ---- Header ---------------------------------------------------- */
@@ -50,7 +84,7 @@
   letter-spacing: 0.08em;
   color: var(--text-muted);
   text-transform: uppercase;
-  margin: 10px 0 4px;
+  margin: 0;
 }
 
 /* ---- Text input ----------------------------------------------- */
@@ -60,8 +94,8 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
-  font: 400 13px/1 var(--font-sans);
-  padding: 7px 10px;
+  font: 400 12px/1 var(--font-sans);
+  padding: 6px 8px;
   outline: none;
   transition: border-color 100ms;
 }
@@ -78,20 +112,19 @@
 .chipGrid {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 4px;
+  gap: 4px;
 }
 
 .chip {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 10px;
+  padding: 3px 8px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: var(--bg-raised);
   color: var(--text-secondary);
-  font: 400 12px/1 var(--font-sans);
+  font: 400 11px/1 var(--font-sans);
   cursor: pointer;
   transition: background 100ms, color 100ms, border-color 100ms;
 }
@@ -114,18 +147,18 @@
 
 /* ---- Chip nudge ----------------------------------------------- */
 .chipNudge {
-  font: 400 11px/1 var(--font-sans);
+  font: 400 10px/1 var(--font-sans);
   color: var(--text-muted);
-  margin-bottom: 2px;
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 /* ---- Visible summary ------------------------------------------ */
 .visibleBox {
-  background: var(--bg-raised);
+  background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   padding: 8px 10px;
-  margin: 8px 0 4px;
 }
 
 .visibleLabel {
@@ -143,16 +176,16 @@
 
 /* ---- Note ----------------------------------------------------- */
 .note {
-  font: 400 11px/1.4 var(--font-sans);
+  font: 400 10.5px/1.35 var(--font-sans);
   color: var(--text-muted);
-  margin: 4px 0 8px;
+  margin: 0;
 }
 
 /* ---- Footer buttons ------------------------------------------- */
 .footer {
+  margin-top: auto;
   display: flex;
   gap: 8px;
-  padding: 6px 0 4px;
   flex-shrink: 0;
 }
 

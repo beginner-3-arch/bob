@@ -76,90 +76,94 @@ export default function ProfileEditScreen({
 
   return (
     <div className={styles.root}>
-      <div className={styles.scroll}>
+      <div className={styles.grid}>
+        {/* ── Left column: Form ──────────────────────────────── */}
+        <div className={styles.formCol}>
+          <div className={styles.inlineFields}>
+            <div className={styles.fieldGroup}>
+              <div className={styles.fieldLabel}>First Name</div>
+              <input
+                type="text"
+                className={styles.input}
+                placeholder="Your first name"
+                value={localFirstName}
+                maxLength={40}
+                onChange={(e) => setLocalFirstName(e.target.value)}
+                aria-label="First name"
+              />
+            </div>
 
-        {/* ── FIRST NAME ──────────────────────────────────────── */}
-        <div className={styles.fieldLabel}>First Name</div>
-        <input
-          type="text"
-          className={styles.input}
-          placeholder="Your first name"
-          value={localFirstName}
-          maxLength={40}
-          onChange={(e) => setLocalFirstName(e.target.value)}
-          aria-label="First name"
-        />
-
-        {/* ── COURSES ─────────────────────────────────────────── */}
-        <div className={styles.fieldLabel}>Courses</div>
-        <input
-          type="text"
-          className={styles.input}
-          placeholder="Class code, e.g. CS204"
-          value={localCourse}
-          maxLength={20}
-          onChange={(e) => setLocalCourse(e.target.value.toUpperCase())}
-          aria-label="Course code"
-        />
-
-        {/* ── HOBBIES ─────────────────────────────────────────── */}
-        <div className={styles.fieldLabel}>Hobbies</div>
-        <p className={styles.chipNudge}>
-          Pick {MIN_HOBBIES}–{MAX_HOBBIES} · {localTags.length} selected
-        </p>
-        <div className={styles.chipGrid}>
-          {TAGS.map((tag) => {
-            const selected = localTags.includes(tag);
-            const disabled = !selected && localTags.length >= MAX_HOBBIES;
-            return (
-              <button
-                key={tag}
-                type="button"
-                className={`${styles.chip} ${selected ? styles.chipSelected : ""}`}
-                onClick={() => toggleTag(tag)}
-                aria-pressed={selected}
-                disabled={disabled}
-              >
-                {tag}
-                {selected && <span className={styles.chipCheck} aria-hidden>✓</span>}
-              </button>
-            );
-          })}
-        </div>
-
-        <p className={styles.note}>
-          Tags only decide who Lumi suggests. They never show a grade.
-        </p>
-
-        {/* ── VISIBLE TO MATCHES ──────────────────────────────── */}
-        <div className={styles.visibleBox}>
-          <div className={styles.visibleLabel}>Visible to matches</div>
-          <div className={styles.visibleRow}>
-            <strong>Name:</strong> {visibleName}
+            <div className={styles.fieldGroup}>
+              <div className={styles.fieldLabel}>Courses</div>
+              <input
+                type="text"
+                className={styles.input}
+                placeholder="Class code, e.g. CS204"
+                value={localCourse}
+                maxLength={20}
+                onChange={(e) => setLocalCourse(e.target.value.toUpperCase())}
+                aria-label="Course code"
+              />
+            </div>
           </div>
-          <div className={styles.visibleRow}>
-            <strong>Course:</strong> {visibleCourse}
+
+          <div className={styles.fieldLabel}>
+            Hobbies <span className={styles.chipNudge}>· Pick {MIN_HOBBIES}–{MAX_HOBBIES} ({localTags.length})</span>
           </div>
-          <div className={styles.visibleRow}>
-            <strong>Hobbies:</strong> {visibleTags}
+          <div className={styles.chipGrid}>
+            {TAGS.map((tag) => {
+              const selected = localTags.includes(tag);
+              const disabled = !selected && localTags.length >= MAX_HOBBIES;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  className={`${styles.chip} ${selected ? styles.chipSelected : ""}`}
+                  onClick={() => toggleTag(tag)}
+                  aria-pressed={selected}
+                  disabled={disabled}
+                >
+                  {tag}
+                  {selected && <span className={styles.chipCheck} aria-hidden>✓</span>}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* ── Buttons ─────────────────────────────────────────── */}
-        <div className={styles.footer}>
-          <button type="button" className={styles.btnSecondary} onClick={onCancel}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={styles.btnPrimary}
-            onClick={handleSave}
-            disabled={!canSave}
-          >
-            Save profile
-          </button>
-        </div>
+        {/* ── Right column: Visible to matches + actions ─────── */}
+        <div className={styles.sideCol}>
+          <div className={styles.visibleBox}>
+            <div className={styles.visibleLabel}>Visible to matches</div>
+            <div className={styles.visibleRow}>
+              <strong>Name:</strong> {visibleName}
+            </div>
+            <div className={styles.visibleRow}>
+              <strong>Course:</strong> {visibleCourse}
+            </div>
+            <div className={styles.visibleRow}>
+              <strong>Hobbies:</strong> {visibleTags}
+            </div>
+          </div>
 
+          <p className={styles.note}>
+            Tags only decide who Lumi suggests. They never show a grade.
+          </p>
+
+          <div className={styles.footer}>
+            <button type="button" className={styles.btnSecondary} onClick={onCancel}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              onClick={handleSave}
+              disabled={!canSave}
+            >
+              Save profile
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

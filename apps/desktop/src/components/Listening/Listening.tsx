@@ -1,4 +1,5 @@
 import styles from "./Listening.module.css";
+import avatarUrl from "../../assets/avatar.svg?url";
 
 interface ListeningProps {
   onRelease: () => void;
@@ -44,12 +45,7 @@ export default function Listening({ onRelease }: ListeningProps) {
 
         <div className={styles.mascotRing} aria-hidden>
           <div className={styles.mascot}>
-            <svg width="44" height="44" viewBox="0 0 32 32" fill="none">
-              <circle cx="16" cy="16" r="16" fill="var(--accent-amber)" />
-              {/* oval eyes */}
-              <ellipse cx="12" cy="15.5" rx="1.8" ry="2.6" fill="var(--notch-bg)" />
-              <ellipse cx="20" cy="15.5" rx="1.8" ry="2.6" fill="var(--notch-bg)" />
-            </svg>
+            <img src={avatarUrl} width={44} height={44} alt="" draggable={false} style={{ display: "block", borderRadius: "50%" }} />
           </div>
         </div>
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import styles from "./OnboardingScreen.module.css";
 import type { Profile } from "../../lib/useProfile";
+import avatarUrl from "../../assets/avatar.svg?url";
 
 // ── Data ─────────────────────────────────────────────────────────────────────
 
@@ -38,11 +39,7 @@ function OnboardingHeader({ step, onClose }: { step: number; onClose: () => void
     <header className={styles.topHeader}>
       <div className={styles.brand}>
         <span className={styles.brandAvatar} aria-hidden>
-          <svg width="30" height="30" viewBox="0 0 30 30" fill="none">
-            <circle cx="15" cy="15" r="15" fill="var(--accent-amber)" />
-            <ellipse cx="11.2" cy="14.5" rx="1.8" ry="2.4" fill="var(--color-ink-950)" />
-            <ellipse cx="18.8" cy="14.5" rx="1.8" ry="2.4" fill="var(--color-ink-950)" />
-          </svg>
+          <img src={avatarUrl} width={30} height={30} alt="" draggable={false} style={{ display: "block", borderRadius: "50%" }} />
         </span>
         <div className={styles.brandText}>
           <span className={styles.brandTitle}>Lumi</span>
@@ -124,11 +121,7 @@ function StepWelcome({
           </span>
         ))}
         <div className={styles.orbitMascot}>
-          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
-            <circle cx="32" cy="32" r="32" fill="var(--accent-amber)" />
-            <ellipse cx="24" cy="31" rx="3.4" ry="4.5" fill="var(--color-ink-950)" />
-            <ellipse cx="40" cy="31" rx="3.4" ry="4.5" fill="var(--color-ink-950)" />
-          </svg>
+          <img src={avatarUrl} width={64} height={64} alt="" draggable={false} style={{ display: "block", borderRadius: "50%" }} />
         </div>
       </div>
 

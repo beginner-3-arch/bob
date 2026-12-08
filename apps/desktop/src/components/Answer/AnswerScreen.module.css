@@ -1,25 +1,28 @@
-/* AnswerScreen — Spec 05 */
+/* AnswerScreen — Spec 05 · Spec 18 (reading 290 + hint 420 two-column) */
 
 .root {
   position: relative;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   height: 100%;
+  padding: 0 16px;
+  gap: 18px;
   overflow: hidden;
 }
 
-/* ---- Ambient editor (behind overlay) ------------------------------ */
+/* ---- Spec 18: left column (reading / editor ambient) — 290px ------ */
 
 .editorAmbient {
-  position: absolute;
-  inset: 0;
+  width: 290px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   pointer-events: none;
   user-select: none;
   overflow: hidden;
+  border-right: 1px solid var(--border-subtle);
   /* dim it so the answer overlay reads clearly */
-  opacity: 0.28;
+  opacity: 0.38;
 }
 
 .editorTab {
@@ -88,8 +91,8 @@
 /* ---- Reading bar (loading state) ---------------------------------- */
 
 .readingBarWrap {
-  position: absolute;
-  inset: 0;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -133,18 +136,15 @@
   letter-spacing: 0.02em;
 }
 
-/* ---- Answer overlay ----------------------------------------------- */
+/* ---- Spec 18: right column (hint) — 420px ------------------------- */
 
 .answerOverlay {
-  position: absolute;
-  inset: 0;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 16px 0;
-  /* frosted overlay so editor shows through subtly */
-  background: color-mix(in srgb, var(--bg-canvas) 88%, transparent);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  padding: 10px 0 0;
+  background: var(--bg-canvas);
 }
 
 .answerHeader {
@@ -176,14 +176,19 @@
 
 .hintBody {
   flex: 1;
-  overflow: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
   display: flex;
   align-items: flex-start;
   min-height: 0;
 }
 
+.hintBody::-webkit-scrollbar {
+  display: none;
+}
+
 .hintText {
-  font: 400 15px/1.55 var(--font-sans);
+  font: 400 14px/1.5 var(--font-sans);
   color: var(--text-primary);
   letter-spacing: -0.01em;
   max-width: 580px;

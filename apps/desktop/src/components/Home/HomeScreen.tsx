@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import styles from "./HomeScreen.module.css";
 import { useTodayTasks, formatDue, isDueTonight, toLocalISO, type Task, type TodayTasksResult } from "../../lib/useTodayTasks";
 import { getEventDays, getEventsForDay, type CalendarEvent } from "../../lib/useCalendarEvents";
 import type { PanelScreen } from "../../lib/shellState";
+// getEventsForDay is imported above — used directly in TodayWidgetGrid
 
 // ---- Tab state (persisted to localStorage) -------------------------
 
@@ -183,59 +184,6 @@ function TaskRow({ task, now, onToggle, onOpen, onDefer, onEdit, showDay }: Task
             </>
           )}
         </div>
-      )}
-    </div>
-  );
-}
-
-// ---- Date/greeting header ------------------------------------------
-
-function getGreeting(now: Date): string {
-  const h = now.getHours();
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
-  return "Good evening";
-}
-
-function getDayCondition(dueTonightCount: number): string {
-  if (dueTonightCount === 1) return "One due at 23:59";
-  if (dueTonightCount > 1) return `${dueTonightCount} due tonight`;
-  return "Nothing due today";
-}
-
-function DateHeader({ dueTonightCount, now }: { dueTonightCount: number; now: Date }) {
-  const dateLabel = now.toLocaleDateString(undefined, {
-    weekday: "long", month: "long", day: "numeric",
-  });
-  const condition = getDayCondition(dueTonightCount);
-  const isDeadline = dueTonightCount > 0;
-
-  return (
-    <div className={styles.dateHeader}>
-      <div className={styles.dateRow}>
-        <span className={styles.dateGreeting}>{getGreeting(now)}</span>
-        <span className={styles.dateLabel}>{dateLabel}</span>
-      </div>
-      <span className={`${styles.dateCondition} ${isDeadline ? styles.dateConditionDue : ""}`}>
-        {condition}
-      </span>
-    </div>
-  );
-}
-
-// ---- Section header ------------------------------------------------
-
-function SectionHeader({ dueCount }: { dueCount: number }) {
-  return (
-    <div className={styles.sectionHeader}>
-      <span className={styles.sectionLabel}>TODAY</span>
-      {dueCount > 0 && (
-        <>
-          <span className={styles.sectionDot} aria-hidden />
-          <span className={styles.sectionLabel}>
-            {dueCount} DUE TONIGHT
-          </span>
-        </>
       )}
     </div>
   );
@@ -462,72 +410,214 @@ function TasksView({ allTasks, now, doneCount, onToggle, onOpen, onDefer, onAddT
   );
 }
 
-// ---- Ask bar with suggestion pills ---------------------------------
+// ---- Spec 18: Today 3-column widget grid ---------------------------
 
-const HOME_SUGGESTIONS = [
-  "what's my schedule today?",
-  "check my assignments",
-  "what's due tonight?",
-] as const;
-
-interface AskBarProps {
-  onSubmit: (q: string) => void;
-  onFocus: () => void;
+interface TodayWidgetGridProps {
+  tasks: Task[];
+  allTasks: Task[];
+  now: Date;
+  dueTonightCount: number;
+  doneCount: number;
+  totalCount: number;
+  onToggle: (id: string) => void;
+  onOpen: (task: Task) => void;
+  onNudge?: (taskLabel: string, timeLeft: string, task?: Task) => void;
+  calendarConnected: boolean;
+  onConnectCalendar: () => void;
 }
 
-function AskBar({ onSubmit, onFocus }: AskBarProps) {
-  const [value, setValue] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
+function TodayWidgetGrid({
+  tasks,
+  allTasks,
+  now,
+  dueTonightCount,
+  doneCount,
+  totalCount,
+  onToggle,
+  onOpen,
+  onNudge,
+  calendarConnected,
+  onConnectCalendar,
+}: TodayWidgetGridProps) {
+  const todayISO = toLocalISO(now);
+  // Today tasks = tasks planned for today (up to 3 when nudge bar is present, 4 otherwise)
+  const nudgeTask = dueTonightCount > 0
+    ? tasks.find((t) => t.due_at && isDueTonight(t, now))
+    : undefined;
+  const todayList = tasks.slice(0, nudgeTask && onNudge ? 3 : 4);
+  const todayIds = new Set(tasks.map((t) => t.id));
+  // "Next up" = open tasks NOT in today's list (upcoming, not today)
+  // Shows tasks from future days or unscheduled tasks — no duplicates with Today column
+  const nextUp = allTasks
+    .filter((t) => t.state !== "done" && t.state !== "deferred" && !todayIds.has(t.id))
+    .slice(0, 4);
 
-  function submit(q?: string) {
-    const text = (q ?? value).trim();
-    if (!text) return;
-    onSubmit(text);
-    setValue("");
-  }
-
-  function handlePill(label: string) {
-    submit(label);
-  }
+  // Calendar mini: today's day/month + first event if connected
+  const dayNum = now.getDate().toString();
+  const monthStr = now.toLocaleDateString(undefined, { month: "short" }).toUpperCase();
+  const todayEvents = calendarConnected ? getEventsForDay(todayISO, now) : [];
+  const nextEvent = todayEvents[0];
 
   return (
-    <div className={styles.askBarWrapper}>
-      <div className={styles.pillRow}>
-        {HOME_SUGGESTIONS.map((s) => (
-          <button
-            key={s}
-            className={styles.suggestionPill}
-            tabIndex={0}
-            onClick={() => handlePill(s)}
-          >
-            {s}
-          </button>
-        ))}
+    <div className={styles.widgetGrid} data-testid="today-widget-grid">
+      {/* Column 1: Next up (240px) */}
+      <div className={styles.widget} data-testid="widget-next-up">
+        <div className={styles.widgetHeader}>
+          <span className={styles.widgetTitle}>NEXT UP</span>
+          <span className={styles.widgetTitle} style={{ opacity: 0.6 }}>
+            {doneCount}/{totalCount}
+          </span>
+        </div>
+        <div className={styles.widgetBody}>
+          {nextUp.length === 0 ? (
+            <p className={styles.wEmpty}>All done 🎉</p>
+          ) : (
+            nextUp.map((t) => {
+              const due = formatDue(t, now);
+              const tonight = isDueTonight(t, now);
+              return (
+                <div
+                  key={t.id}
+                  className={styles.wTaskRow}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${t.course} · ${t.title}${due ? `, ${due}` : ""}`}
+                  onClick={() => onOpen(t)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onOpen(t); }}
+                >
+                  <button
+                    className={styles.wCircle}
+                    aria-label={`Mark ${t.title} done`}
+                    onClick={(e) => { e.stopPropagation(); onToggle(t.id); }}
+                  />
+                  <span className={styles.wTaskLabel}>
+                    <span className={styles.wTaskCourse}>{t.course}</span>
+                    {" · "}{t.title}
+                  </span>
+                  {due && (
+                    <span className={`${styles.wTaskDue} ${tonight ? styles.wTaskDueTonight : ""}`}>
+                      {due}
+                    </span>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
       </div>
-      <div className={styles.askBar}>
-        <input
-          ref={inputRef}
-          className={styles.askInput}
-          type="text"
-          placeholder="Ask Lumi…"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onFocus={onFocus}
-          onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
-          aria-label="Ask Lumi"
-        />
-        <button
-          className={`${styles.askSend} ${value.trim() ? styles.askSendActive : ""}`}
-          aria-label="Send"
-          onClick={() => submit()}
-          disabled={!value.trim()}
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-            <path d="M7 12V2M7 2L3 6M7 2L11 6"
-              stroke="currentColor" strokeWidth="1.5"
-              strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
+
+      {/* Column 2: Today list (270px) */}
+      <div className={styles.widget} data-testid="widget-today">
+        <div className={styles.widgetHeader}>
+          <span className={styles.widgetTitle}>TODAY</span>
+          {dueTonightCount > 0 && (
+            <span className={styles.widgetTitle} style={{ color: "var(--accent-lamp-text)" }}>
+              {dueTonightCount} DUE TONIGHT
+            </span>
+          )}
+        </div>
+        <div className={styles.widgetBody}>
+          {todayList.length === 0 ? (
+            <p className={styles.wEmpty}>Nothing today — enjoy the quiet.</p>
+          ) : (
+            todayList.map((t) => {
+              const due = formatDue(t, now);
+              const tonight = isDueTonight(t, now);
+              const done = t.state === "done";
+              return (
+                <div
+                  key={t.id}
+                  className={styles.wTaskRow}
+                  style={{ opacity: done ? 0.45 : 1 }}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${t.course} · ${t.title}${due ? `, ${due}` : ""}`}
+                  onClick={() => onOpen(t)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onOpen(t); }}
+                >
+                  <button
+                    className={`${styles.wCircle} ${done ? styles.wCircleDone : ""}`}
+                    aria-label={done ? "Mark open" : "Mark done"}
+                    onClick={(e) => { e.stopPropagation(); onToggle(t.id); }}
+                  >
+                    {done && (
+                      <svg width="8" height="6" viewBox="0 0 8 6" fill="none" aria-hidden>
+                        <path d="M1 3L3 5L7 1" stroke="currentColor" strokeWidth="1.5"
+                          strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </button>
+                  <span className={styles.wTaskLabel}>
+                    <span className={styles.wTaskCourse}>{t.course}</span>
+                    {" · "}{t.title}
+                  </span>
+                  {due && (
+                    <span className={`${styles.wTaskDue} ${tonight ? styles.wTaskDueTonight : ""}`}>
+                      {due}
+                    </span>
+                  )}
+                </div>
+              );
+            })
+          )}
+
+          {/* Nudge bar — sits inside Today column so right widgets remain exact 87px */}
+          {nudgeTask && onNudge && (
+            <button
+              type="button"
+              className={styles.nudgeBar}
+              onClick={() => onNudge(`${nudgeTask.course} · ${nudgeTask.title}`, "2 hours", nudgeTask)}
+              data-testid="nudge-card"
+              aria-label="Open deadline nudge"
+            >
+              <span className={styles.nudgeBarTitle}>
+                {nudgeTask.course} · {nudgeTask.title} is due in 2 hours
+              </span>
+              <span className={styles.nudgeBarSub}>One session is enough to start.</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Column 3: Calendar mini + Buddy (190px, 87px height each) */}
+      <div className={styles.widgetStack}>
+        {/* Calendar mini */}
+        <div className={styles.widgetHalf} data-testid="widget-calendar">
+          <div className={styles.widgetHeader}>
+            <span className={styles.widgetTitle}>CALENDAR</span>
+          </div>
+          <div className={styles.widgetBody}>
+            {calendarConnected ? (
+              <>
+                <div className={styles.calMiniDateRow}>
+                  <span className={styles.calMiniDay}>{dayNum}</span>
+                  <span className={styles.calMiniMonth}>{monthStr}</span>
+                </div>
+                {nextEvent ? (
+                  <span className={styles.calMiniEvent}>{nextEvent.startTime} · {nextEvent.label}</span>
+                ) : (
+                  <span className={styles.calMiniEvent}>No events today</span>
+                )}
+              </>
+            ) : (
+              <button type="button" className={styles.buddyMiniCta} onClick={onConnectCalendar}>
+                Connect
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Buddy mini */}
+        <div className={styles.widgetHalf} data-testid="widget-buddy">
+          <div className={styles.widgetHeader}>
+            <span className={styles.widgetTitle}>BUDDY</span>
+          </div>
+          <div className={styles.widgetBody}>
+            <span className={styles.buddyMiniStatus}>
+              Find someone studying the same thing.
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -622,76 +712,47 @@ export default function HomeScreen({
       />
 
       {/* Body */}
-      <div className={styles.body}>
-        {tab === "today" && (
-          <>
-            <DateHeader dueTonightCount={dueTonightCount} now={now} />
-            <SectionHeader dueCount={dueTonightCount} />
-            <div className={styles.taskList}>
-              {tasks.length === 0 ? (
-                <p className={styles.emptyState}>Nothing due today — enjoy the quiet.</p>
-              ) : (
-                tasks.map((t) => (
-                  <TaskRow
-                    key={t.id}
-                    task={t}
-                    now={now}
-                    onToggle={toggleDone}
-                    onOpen={handleOpenTask}
-                  />
-                ))
-              )}
-            </div>
-            {/* Spec 16: nudge card — shown when there's a task due tonight */}
-            {dueTonightCount > 0 && onNudge && (() => {
-              const dueTask = tasks.find((t) => t.due_at && /^\d{4}-\d{2}-\d{2}/.test(t.due_at) && isDueTonight(t, now));
-              if (!dueTask) return null;
-              const taskLabel = `${dueTask.course} · ${dueTask.title}`;
-              return (
-                <button
-                  type="button"
-                  className={styles.nudgeCard}
-                  onClick={() => onNudge(taskLabel, "2 hours", dueTask)}
-                  data-testid="nudge-card"
-                  aria-label="Open deadline nudge"
-                >
-                  <span className={styles.nudgeTitle}>{taskLabel} is due in 2 hours</span>
-                  <span className={styles.nudgeSub}>One session is enough to start.</span>
-                </button>
-              );
-            })()}
-          </>
-        )}
+      {tab === "today" ? (
+        /* Spec 18: 3-column widget grid replaces flat list for Today tab */
+        <TodayWidgetGrid
+          tasks={tasks}
+          allTasks={allTasks}
+          now={now}
+          dueTonightCount={dueTonightCount}
+          doneCount={doneCount}
+          totalCount={totalCount}
+          onToggle={toggleDone}
+          onOpen={handleOpenTask}
+          onNudge={onNudge}
+          calendarConnected={calendarConnected}
+          onConnectCalendar={onConnectCalendar ?? (() => {})}
+        />
+      ) : (
+        <div className={styles.body}>
+          {tab === "calendar" && (
+            <CalendarView
+              now={now}
+              connected={calendarConnected}
+              onConnect={onConnectCalendar ?? (() => {})}
+              onDisconnect={onDisconnectCalendar ?? (() => {})}
+            />
+          )}
 
-        {tab === "calendar" && (
-          <CalendarView
-            now={now}
-            connected={calendarConnected}
-            onConnect={onConnectCalendar ?? (() => {})}
-            onDisconnect={onDisconnectCalendar ?? (() => {})}
-          />
-        )}
-
-        {tab === "tasks" && (
-          <TasksView
-            allTasks={allTasks}
-            now={now}
-            doneCount={doneCount}
-            totalCount={totalCount}
-            onToggle={toggleDone}
-            onOpen={handleOpenTask}
-            onDefer={deferToTomorrow}
-            onAddTask={onAddTask ?? (() => {})}
-            onEditTask={onEditTask ?? (() => {})}
-          />
-        )}
-      </div>
-
-      {/* Ask bar with suggestion pills — always visible */}
-      <AskBar
-        onSubmit={(q) => onAsk(q)}
-        onFocus={() => onAsk()}
-      />
+          {tab === "tasks" && (
+            <TasksView
+              allTasks={allTasks}
+              now={now}
+              doneCount={doneCount}
+              totalCount={totalCount}
+              onToggle={toggleDone}
+              onOpen={handleOpenTask}
+              onDefer={deferToTomorrow}
+              onAddTask={onAddTask ?? (() => {})}
+              onEditTask={onEditTask ?? (() => {})}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,0 +1,6 @@
+<!-- Tasks/checkmark icon — spec 18 live export node 489626272450 -->
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <line x1="10" y1="11" x2="22" y2="11" stroke="#A7ADB8" stroke-width="1.5" stroke-linecap="round"/>
+  <line x1="10" y1="16" x2="18" y2="16" stroke="#A7ADB8" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M18.5 20.5 L20.5 22.5 L24.5 18.5" stroke="#A7ADB8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

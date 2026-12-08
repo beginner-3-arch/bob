@@ -38,24 +38,26 @@ export default function PermissionScreen({
 }: PermissionScreenProps) {
   return (
     <div className={styles.root}>
-      <div className={styles.eyebrow}>LUMI ASKS FIRST</div>
+      <div className={styles.infoCol}>
+        <div className={styles.eyebrow}>LUMI ASKS FIRST</div>
 
-      <h1 className={styles.heading}>
-        Can I read{" "}
-        <span className={styles.filename}>{fileName}</span>{" "}
-        to give one hint?
-      </h1>
+        <h1 className={styles.heading}>
+          Can I read{" "}
+          <span className={styles.filename}>{fileName}</span>{" "}
+          to give one hint?
+        </h1>
 
-      <p className={styles.sub}>Only this window, only now.</p>
+        <p className={styles.sub}>Only this window, only now.</p>
 
-      <div className={styles.whatBox}>
-        <div className={styles.whatTitle}>WHAT HAPPENS</div>
-        <ul className={styles.whatList}>
-          <li>Reads the open file</li>
-          <li>Nothing is saved</li>
-          <li>Hint only, no solution</li>
-          <li>Change it in Settings</li>
-        </ul>
+        <div className={styles.whatBox}>
+          <div className={styles.whatTitle}>WHAT HAPPENS</div>
+          <ul className={styles.whatList}>
+            <li>Reads the open file</li>
+            <li>Nothing is saved</li>
+            <li>Hint only, no solution</li>
+            <li>Change it in Settings</li>
+          </ul>
+        </div>
       </div>
 
       <div className={styles.actions}>

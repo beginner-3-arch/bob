@@ -157,6 +157,7 @@ export default function App() {
    * Returns the compact {title, sub, action?, dueDot?} for the given lastScreen.
    * Matches spec 11 "Isi compact per konteks" table.
    */
+  // Spec 18: compact notch titles have no "Lumi · " prefix
   function buildNotchContext(screen: PanelScreen) {
     const hasDueTonight = dueTonightCount > 0;
     switch (screen) {
@@ -164,7 +165,7 @@ export default function App() {
       case "home": {
         if (lastHomeTab === "tasks") {
           return {
-            title: "Lumi · assignments",
+            title: "assignments",
             sub: openCount > 0
               ? `${openCount} open${hasDueTonight ? ` · ${dueTonightCount} due tonight` : ""}`
               : "all done",
@@ -179,7 +180,7 @@ export default function App() {
             month: "long",
           });
           return {
-            title: "Lumi · calendar",
+            title: "calendar",
             sub: dateLabel,
             dueDot: hasDueTonight,
           };
@@ -188,7 +189,7 @@ export default function App() {
         const now = demo.frozenDate ?? new Date();
         const dayLabel = now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
         return {
-          title: `Lumi · ${dayLabel}`,
+          title: dayLabel,
           sub: totalCount > 0
             ? `${totalCount} things${hasDueTonight ? ` · ${dueTonightCount} due 23:59` : ""}`
             : "nothing yet · hold to start",
@@ -197,13 +198,13 @@ export default function App() {
       }
       case "ask":
         return {
-          title: "Lumi · ask anything",
+          title: "ask anything",
           sub: "about the day, or what's on screen",
           dueDot: hasDueTonight,
         };
       case "answer":
         return {
-          title: "Lumi · screen",
+          title: "screen",
           sub: activeTask
             ? `${activeTask.course} · ${activeTask.title}`
             : "on-screen context",
@@ -243,49 +244,49 @@ export default function App() {
         };
       case "checkin":
         return {
-          title: "Lumi · check-in",
+          title: "check-in",
           sub: activeTask ? `${activeTask.course} · ${activeTask.title}` : "how did it go?",
           dueDot: hasDueTonight,
         };
       case "settings":
         return {
-          title: "Lumi · settings",
+          title: "settings",
           sub: "privacy & profile",
           dueDot: hasDueTonight,
         };
       case "profile":
         return {
-          title: "Lumi · profile",
+          title: "profile",
           sub: "edit your profile",
           dueDot: hasDueTonight,
         };
       case "delete":
         return {
-          title: "Lumi · delete data",
+          title: "delete data",
           sub: "are you sure?",
           dueDot: hasDueTonight,
         };
       case "task-new":
         return {
-          title: "Lumi · new task",
+          title: "new task",
           sub: "one line is enough",
           dueDot: hasDueTonight,
         };
       case "task-edit":
         return {
-          title: "Lumi · edit task",
+          title: "edit task",
           sub: "change it, then save",
           dueDot: hasDueTonight,
         };
       case "calendar-connect":
         return {
-          title: "Lumi · connect calendar",
+          title: "connect calendar",
           sub: "read-only · class and exam times",
           dueDot: hasDueTonight,
         };
       case "calendar-connected":
         return {
-          title: "Lumi · calendar connected",
+          title: "calendar connected",
           sub: "Google Calendar · read-only",
           dueDot: hasDueTonight,
         };
@@ -307,7 +308,7 @@ export default function App() {
       // Spec 16 — resilience screens: no tab, no composer
       case "offline":
         return {
-          title: "Lumi · offline",
+          title: "offline",
           sub: "Can't reach the internet",
           dueDot: false,
         };
@@ -319,7 +320,7 @@ export default function App() {
         };
       case "permission":
         return {
-          title: "Lumi · screen access",
+          title: "screen access",
           sub: "just this window, only now",
           dueDot: false,
         };
@@ -336,7 +337,7 @@ export default function App() {
       }
       default:
         return {
-          title: "Lumi · today",
+          title: "today",
           sub: "nothing yet · hold to start",
           dueDot: hasDueTonight,
         };

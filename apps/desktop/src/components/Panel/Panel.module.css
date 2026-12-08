@@ -67,6 +67,43 @@
 .avatar {
   flex-shrink: 0;
   display: flex;
+  border-radius: 50%;
+  transition: box-shadow 150ms;
+}
+
+/* Spec 18: hover ring around avatar */
+.avatar:hover {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-orange) 60%, transparent);
+}
+
+/* Spec 18: dot-face avatar image with breathing/pulse animation */
+.avatarImg {
+  display: block;
+  border-radius: 50%;
+  animation: avatarBreathe 3.6s ease-in-out infinite;
+}
+
+@keyframes avatarBreathe {
+  0%, 100% { transform: scale(1);    opacity: 1;    }
+  40%       { transform: scale(1.06); opacity: 0.95; }
+  60%       { transform: scale(1.06); opacity: 0.95; }
+}
+
+/* Spec 18: hop animation on click (applied via JS class / just hover for static) */
+.avatarImg:active {
+  animation: avatarHop 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes avatarHop {
+  0%   { transform: translateY(0)   scale(1);    }
+  40%  { transform: translateY(-4px) scale(1.08); }
+  100% { transform: translateY(0)   scale(1);    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatarImg {
+    animation: none;
+  }
 }
 
 .topBarText {
@@ -88,6 +125,53 @@
 }
 
 /* Icon row (right side of top bar) */
+.topBarRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.spotifyPill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  max-width: 150px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: 500 11px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms, border-color 100ms, color 100ms;
+}
+
+.spotifyPill:hover {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.spotifyDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.spotifyDotPlaying {
+  background: #1db954;
+}
+
+.spotifyPillText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .iconRow {
   display: flex;
   align-items: center;
@@ -110,18 +194,25 @@
   transition: background 100ms, color 100ms;
 }
 
+.iconBtn img {
+  display: block;
+  opacity: 0.85;
+  transition: opacity 100ms, filter 100ms;
+}
+
 .iconBtn:hover {
   background: var(--bg-raised);
   color: var(--text-primary);
 }
 
+.iconBtn:hover img {
+  opacity: 1;
+  filter: brightness(1.3);
+}
+
 .iconClose:hover {
   background: color-mix(in srgb, var(--danger) 15%, transparent);
   color: var(--danger);
-}
-
-.iconGlyph {
-  line-height: 1;
 }
 
 /* Body — 194px (760 - 56 topBar - 38 bottomBar - 1 border = 221; we give 194 to match spec) */
@@ -153,6 +244,57 @@
 .statusText {
   font: 400 12px/1 var(--font-sans);
   color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.bottomActions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bottomAskInput {
+  width: 180px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 400 11px/1 var(--font-sans);
+  padding: 0 10px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 100ms, background 100ms;
+}
+
+.bottomAskInput::placeholder {
+  color: var(--text-muted);
+}
+
+.bottomAskInput:hover,
+.bottomAskInput:focus {
+  border-color: var(--border-strong);
+  background: var(--bg-raised);
+}
+
+.bottomBtn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: 500 11px/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 100ms, color 100ms, border-color 100ms;
+}
+
+.bottomBtn:hover {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 
 /* Async question answered toast (spec 07/08) */

@@ -116,102 +116,103 @@ export default function TaskFormScreen({ task, todayISO, onSave, onCancel }: Tas
         <span className={styles.headerSub}>{screenSub}</span>
       </div>
 
-      <div className={styles.scroll}>
-        {/* TASK */}
-        <div className={styles.fieldGroup}>
-          <label className={styles.fieldLabel} htmlFor="task-title">TASK</label>
-          <input
-            id="task-title"
-            className={`${styles.textInput} ${titleError ? styles.datePickerError : ""}`}
-            type="text"
-            placeholder="What needs doing?"
-            value={title}
-            onChange={(e) => { setTitle(e.target.value); if (titleError) setTitleError(false); }}
-            autoFocus
-            onKeyDown={(e) => { if (e.key === "Enter") handleSave(); }}
-          />
-          {titleError && (
-            <span className={styles.errorMsg}>Title is required.</span>
-          )}
-        </div>
-
-        {/* COURSE */}
-        <div className={styles.fieldGroup}>
-          <span className={styles.fieldLabel}>COURSE</span>
-          <div className={styles.chipRow}>
-            {COURSES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={`${styles.chip} ${course === c ? styles.chipActive : ""}`}
-                onClick={() => setCourse(c)}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* DUE */}
-        <div className={styles.fieldGroup}>
-          <span className={styles.fieldLabel}>DUE</span>
-          <div className={styles.chipRow}>
-            {DUE_CHIPS.map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={`${styles.chip} ${dueChip === d ? styles.chipActive : ""}`}
-                onClick={() => { setDueChip(d); setDateError(false); }}
-              >
-                {d}
-              </button>
-            ))}
-          </div>
-          {dueChip === "Pick date" && (
+      <div className={styles.grid}>
+        {/* Left column: TASK + COURSE */}
+        <div className={styles.col}>
+          <div className={styles.fieldGroup}>
+            <label className={styles.fieldLabel} htmlFor="task-title">TASK</label>
             <input
-              type="date"
-              className={`${styles.datePicker} ${dateError ? styles.datePickerError : ""}`}
-              value={pickDate}
-              min={todayISO}
-              onChange={(e) => { setPickDate(e.target.value); setDateError(false); }}
+              id="task-title"
+              className={`${styles.textInput} ${titleError ? styles.datePickerError : ""}`}
+              type="text"
+              placeholder="What needs doing?"
+              value={title}
+              onChange={(e) => { setTitle(e.target.value); if (titleError) setTitleError(false); }}
+              autoFocus
+              onKeyDown={(e) => { if (e.key === "Enter") handleSave(); }}
             />
-          )}
-          {dateError && (
-            <span className={styles.errorMsg}>Pick a date before saving.</span>
-          )}
-        </div>
+            {titleError && (
+              <span className={styles.errorMsg}>Title is required.</span>
+            )}
+          </div>
 
-        {/* HOW HEAVY */}
-        <div className={styles.fieldGroup}>
-          <span className={styles.fieldLabel}>HOW HEAVY</span>
-          <div className={styles.chipRow}>
-            {WEIGHTS.map((w) => (
-              <button
-                key={w.value}
-                type="button"
-                className={`${styles.chip} ${weight === w.value ? styles.chipActive : ""}`}
-                onClick={() => setWeight(w.value)}
-              >
-                {w.label}
-              </button>
-            ))}
+          <div className={styles.fieldGroup}>
+            <span className={styles.fieldLabel}>COURSE</span>
+            <div className={styles.chipRow}>
+              {COURSES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`${styles.chip} ${course === c ? styles.chipActive : ""}`}
+                  onClick={() => setCourse(c)}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Actions */}
-      <div className={styles.actions}>
-        <button type="button" className={styles.cancelBtn} onClick={onCancel}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className={`${styles.saveBtn} ${canSave ? styles.saveBtnActive : ""}`}
-          disabled={!canSave}
-          onClick={handleSave}
-        >
-          {saveLabel}
-        </button>
+        {/* Right column: DUE + HOW HEAVY + Actions */}
+        <div className={styles.col}>
+          <div className={styles.fieldGroup}>
+            <span className={styles.fieldLabel}>DUE</span>
+            <div className={styles.chipRow}>
+              {DUE_CHIPS.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={`${styles.chip} ${dueChip === d ? styles.chipActive : ""}`}
+                  onClick={() => { setDueChip(d); setDateError(false); }}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+            {dueChip === "Pick date" && (
+              <input
+                type="date"
+                className={`${styles.datePicker} ${dateError ? styles.datePickerError : ""}`}
+                value={pickDate}
+                min={todayISO}
+                onChange={(e) => { setPickDate(e.target.value); setDateError(false); }}
+              />
+            )}
+            {dateError && (
+              <span className={styles.errorMsg}>Pick a date before saving.</span>
+            )}
+          </div>
+
+          <div className={styles.fieldGroup}>
+            <span className={styles.fieldLabel}>HOW HEAVY</span>
+            <div className={styles.chipRow}>
+              {WEIGHTS.map((w) => (
+                <button
+                  key={w.value}
+                  type="button"
+                  className={`${styles.chip} ${weight === w.value ? styles.chipActive : ""}`}
+                  onClick={() => setWeight(w.value)}
+                >
+                  {w.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.actions}>
+            <button type="button" className={styles.cancelBtn} onClick={onCancel}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={`${styles.saveBtn} ${canSave ? styles.saveBtnActive : ""}`}
+              disabled={!canSave}
+              onClick={handleSave}
+            >
+              {saveLabel}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

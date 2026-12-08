@@ -1,11 +1,19 @@
-/* PermissionScreen — Spec 17 · Screen 25 */
+/* PermissionScreen — Spec 17 · Spec 18 (two-column 760×218 layout) */
 
 .root {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  align-items: center;
+  gap: 20px;
+  height: 100%;
+  padding: 12px 20px;
+  overflow: hidden;
+}
+
+.infoCol {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  padding: 24px 20px 20px;
-  overflow-y: auto;
+  min-width: 0;
 }
 
 /* ── Eyebrow ───────────────────────────────────────────────────────────── */
@@ -14,15 +22,15 @@
   letter-spacing: 0.1em;
   color: var(--accent-lamp-text);
   text-transform: uppercase;
-  margin-bottom: 14px;
+  margin-bottom: 6px;
 }
 
 /* ── Heading ───────────────────────────────────────────────────────────── */
 .heading {
-  font: 700 22px/1.25 var(--font-sans);
+  font: 700 17px/1.25 var(--font-sans);
   letter-spacing: -0.01em;
   color: var(--text-primary);
-  margin: 0 0 8px;
+  margin: 0 0 4px;
 }
 
 .filename {
@@ -32,43 +40,42 @@
 
 /* ── Sub ───────────────────────────────────────────────────────────────── */
 .sub {
-  font: 400 13px/1.4 var(--font-sans);
+  font: 400 12px/1.35 var(--font-sans);
   color: var(--text-secondary);
-  margin-bottom: 20px;
+  margin-bottom: 10px;
 }
 
 /* ── What happens box ──────────────────────────────────────────────────── */
 .whatBox {
-  padding: 14px 16px;
+  padding: 9px 12px;
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  margin-bottom: 24px;
 }
 
 .whatTitle {
-  font: 600 10px/1 var(--font-sans);
+  font: 600 9.5px/1 var(--font-sans);
   letter-spacing: 0.08em;
   color: var(--text-muted);
   text-transform: uppercase;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 
 .whatList {
   list-style: none;
   padding: 0;
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
 }
 
 .whatList li {
-  font: 400 13px/1.4 var(--font-sans);
+  font: 400 11.5px/1.35 var(--font-sans);
   color: var(--text-secondary);
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
 }
 
 .whatList li::before {
@@ -76,25 +83,24 @@
   color: var(--accent-lamp-text);
   font-weight: 700;
   flex-shrink: 0;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 /* ── Action buttons ────────────────────────────────────────────────────── */
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: auto;
+  gap: 6px;
 }
 
 .btnPrimary {
   width: 100%;
-  height: 44px;
+  height: 34px;
   border-radius: var(--radius-pill);
   border: none;
   background: var(--accent-lamp);
   color: var(--color-ink-950);
-  font: 600 14px/1 var(--font-sans);
+  font: 600 13px/1 var(--font-sans);
   cursor: pointer;
   transition: opacity 150ms;
 }
@@ -105,12 +111,12 @@
 
 .btnSecondary {
   width: 100%;
-  height: 44px;
+  height: 34px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
   background: transparent;
   color: var(--text-primary);
-  font: 600 14px/1 var(--font-sans);
+  font: 600 13px/1 var(--font-sans);
   cursor: pointer;
   transition: background 100ms, border-color 100ms;
 }
@@ -121,12 +127,12 @@
 
 .btnGhost {
   width: 100%;
-  height: 40px;
+  height: 30px;
   border-radius: var(--radius-pill);
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font: 500 13px/1 var(--font-sans);
+  font: 500 12px/1 var(--font-sans);
   cursor: pointer;
   transition: color 100ms;
 }
@@ -137,12 +143,12 @@
 
 .btnDanger {
   width: 100%;
-  height: 36px;
+  height: 28px;
   border-radius: var(--radius-pill);
   border: none;
   background: transparent;
   color: var(--danger);
-  font: 500 12px/1 var(--font-sans);
+  font: 500 11.5px/1 var(--font-sans);
   cursor: pointer;
   transition: background 100ms;
 }

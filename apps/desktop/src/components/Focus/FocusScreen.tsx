@@ -17,6 +17,7 @@ interface FocusScreenProps {
   onTogglePause: () => void;
   onRestart: () => void;
   onEndGently: () => void;
+  onGiveUp?: () => void;
   /** Called when user chooses "Move to tomorrow" after focus-broken prompt */
   onDeferToTomorrow?: () => void;
 }
@@ -31,6 +32,7 @@ export default function FocusScreen({
   onTogglePause,
   onRestart,
   onEndGently,
+  onGiveUp,
   onDeferToTomorrow,
 }: FocusScreenProps) {
   function handleStillThereTomorrow() {
@@ -58,16 +60,30 @@ export default function FocusScreen({
         </div>
       )}
 
-      <div className={styles.taskLabel}>{taskLabel}</div>
-      <div className={styles.timer} aria-live="off">
-        {formatMMSS(remainingMs)}
+      {/* Spec 18: left column — timer 440px */}
+      <div className={styles.timerCol}>
+        <div className={styles.taskLabel}>{taskLabel}</div>
+        <div className={styles.timer} aria-live="off">
+          {formatMMSS(remainingMs)}
+        </div>
+        <div className={styles.controls}>
+          <button className={styles.btnSecondary} onClick={onTogglePause}>
+            {paused ? "Resume" : "Pause"}
+          </button>
+          <button className={styles.btnGhost} onClick={onGiveUp ?? onEndGently}>
+            Give up
+          </button>
+        </div>
       </div>
-      <div className={styles.controls}>
-        <button className={styles.btnSecondary} onClick={onTogglePause}>
-          {paused ? "Resume" : "Pause"}
-        </button>
-        <button className={styles.btnGhost} onClick={onEndGently}>
-          End gently
+
+      {/* Spec 18: right column — step / actions 270px */}
+      <div className={styles.stepCol}>
+        <span className={styles.stepLabel}>FOCUS STEP</span>
+        <span className={styles.stepText}>
+          {paused ? "Session paused — resume when ready." : "Deep work mode on. Stay in the zone."}
+        </span>
+        <button className={styles.btnSecondary} onClick={onEndGently} style={{ marginTop: 6 }}>
+          Done early
         </button>
       </div>
     </div>

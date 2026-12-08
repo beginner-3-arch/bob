@@ -35,19 +35,23 @@
   min-width: 0;
 }
 
-/* ---- Scroll area --------------------------------------------------- */
-.scroll {
+/* ---- Two-column grid (Spec 18: lyrics · controls) --------------- */
+.grid {
   flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 10px 16px 4px;
-  scrollbar-width: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 18px;
+  padding: 10px 16px;
+  align-items: center;
 }
 
-.scroll::-webkit-scrollbar { display: none; }
+.leftCol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
 
 /* ---- Estado -------------------------------------------------------- */
 .estado {
@@ -83,29 +87,38 @@
 .lyricsBlock {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
 .lyricLine {
-  font: 400 13px/1.5 var(--font-sans);
+  font: 400 12.5px/1.4 var(--font-sans);
   color: var(--text-muted);
   margin: 0;
   transition: color 200ms, font-weight 200ms;
 }
 
 .lyricHighlight {
-  font: 600 14px/1.5 var(--font-sans);
+  font: 600 13.5px/1.4 var(--font-sans);
   color: var(--text-primary);
 }
 
 /* ---- Controls ------------------------------------------------------ */
 .controls {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px 10px;
-  flex-shrink: 0;
-  border-top: 1px solid var(--border-subtle);
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.ctrlTransport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .ctrlBtn {
@@ -131,9 +144,8 @@
 }
 
 .playerBtn {
-  margin-left: auto;
-  height: 26px;
-  padding: 0 12px;
+  height: 28px;
+  padding: 0 14px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: transparent;

@@ -43,131 +43,132 @@ export default function SettingsScreen({
 
   return (
     <div className={styles.root}>
-      <div className={styles.scroll}>
+      <div className={styles.grid}>
+        {/* ── Left column: CONTROLS ───────────────────────────────── */}
+        <div className={styles.col}>
+          <div className={styles.sectionLabel}>Controls</div>
 
-        {/* ── CONTROLS ───────────────────────────────────────────── */}
-        <div className={styles.sectionLabel}>Controls</div>
-
-        {/* Spec 17: Screen access row → opens permission screen */}
-        <div className={styles.row}>
-          <div className={styles.rowText}>
-            <span className={styles.rowLabel}>Screen access</span>
-            <span className={styles.rowSub}>{screenAccessLabel}</span>
+          {/* Spec 17: Screen access row → opens permission screen */}
+          <div className={styles.row}>
+            <div className={styles.rowText}>
+              <span className={styles.rowLabel}>Screen access</span>
+              <span className={styles.rowSub}>{screenAccessLabel}</span>
+            </div>
+            <button
+              type="button"
+              className={styles.rowAction}
+              onClick={onOpenScreenAccess}
+              aria-label="Screen access settings"
+            >
+              Manage <span className={styles.rowChevron}>›</span>
+            </button>
           </div>
-          <button
-            type="button"
-            className={styles.rowAction}
-            onClick={onOpenScreenAccess}
-            aria-label="Screen access settings"
-          >
-            Manage <span className={styles.rowChevron}>›</span>
-          </button>
+
+          <div className={styles.row}>
+            <div className={styles.rowText}>
+              <span className={styles.rowLabel}>Quiet while I focus</span>
+              <span className={styles.rowSub}>no chat, no badge</span>
+            </div>
+            <input
+              type="checkbox"
+              role="switch"
+              className={styles.toggle}
+              checked={settings.quiet_focus}
+              aria-label="Quiet while I focus"
+              onChange={(e) => onToggle("quiet_focus", e.target.checked)}
+            />
+          </div>
+
+          <div className={styles.row}>
+            <div className={styles.rowText}>
+              <span className={styles.rowLabel}>Deadline nudges</span>
+              <span className={styles.rowSub}>one, two hours before</span>
+            </div>
+            <input
+              type="checkbox"
+              role="switch"
+              className={styles.toggle}
+              checked={settings.deadline_nudges}
+              aria-label="Deadline nudges"
+              onChange={(e) => onToggle("deadline_nudges", e.target.checked)}
+            />
+          </div>
+
+          <p className={styles.footer}>
+            Everything stays on this Mac. Nothing is posted.
+          </p>
         </div>
 
-        <div className={styles.row}>
-          <div className={styles.rowText}>
-            <span className={styles.rowLabel}>Quiet while I focus</span>
-            <span className={styles.rowSub}>no chat, no badge</span>
+        {/* ── Right column: YOUR DATA ─────────────────────────────── */}
+        <div className={styles.col}>
+          <div className={styles.sectionLabel}>Your Data</div>
+
+          <div className={styles.row}>
+            <div className={styles.rowText}>
+              <span className={styles.rowLabel}>Spotify</span>
+              <span className={styles.rowSub}>
+                {settings.spotify_connected ? "only what is playing" : "not connected"}
+              </span>
+            </div>
+            <button
+              type="button"
+              className={styles.rowAction}
+              onClick={onOpenSpotify}
+              aria-label="Spotify settings"
+            >
+              {settings.spotify_connected ? "Player" : "Connect"}{" "}
+              <span className={styles.rowChevron}>›</span>
+            </button>
           </div>
-          <input
-            type="checkbox"
-            role="switch"
-            className={styles.toggle}
-            checked={settings.quiet_focus}
-            aria-label="Quiet while I focus"
-            onChange={(e) => onToggle("quiet_focus", e.target.checked)}
-          />
-        </div>
 
-        <div className={styles.row}>
-          <div className={styles.rowText}>
-            <span className={styles.rowLabel}>Deadline nudges</span>
-            <span className={styles.rowSub}>one, two hours before</span>
+          <div className={styles.row}>
+            <div className={styles.rowText}>
+              <span className={styles.rowLabel}>Calendar</span>
+              <span className={styles.rowSub}>
+                {settings.calendar_connected ? "Google Calendar · read-only" : "not connected"}
+              </span>
+            </div>
+            <button
+              type="button"
+              className={styles.rowAction}
+              onClick={onOpenCalendar}
+              aria-label="Calendar settings"
+            >
+              {settings.calendar_connected ? "Manage" : "Connect"}{" "}
+              <span className={styles.rowChevron}>›</span>
+            </button>
           </div>
-          <input
-            type="checkbox"
-            role="switch"
-            className={styles.toggle}
-            checked={settings.deadline_nudges}
-            aria-label="Deadline nudges"
-            onChange={(e) => onToggle("deadline_nudges", e.target.checked)}
-          />
-        </div>
 
-        {/* ── YOUR DATA ──────────────────────────────────────────── */}
-        <div className={styles.sectionLabel}>Your Data</div>
-
-        <div className={styles.row}>
-          <div className={styles.rowText}>
-            <span className={styles.rowLabel}>Spotify</span>
-            <span className={styles.rowSub}>
-              {settings.spotify_connected ? "only what is playing" : "not connected"}
-            </span>
+          <div className={styles.row}>
+            <div className={styles.rowText}>
+              <span className={styles.rowLabel}>Your profile</span>
+              <span className={styles.rowSub}>what matches see</span>
+            </div>
+            <button
+              type="button"
+              className={styles.rowAction}
+              onClick={onOpenProfile}
+              aria-label="Open profile editor"
+            >
+              Edit <span className={styles.rowChevron}>›</span>
+            </button>
           </div>
-          <button
-            type="button"
-            className={styles.rowAction}
-            onClick={onOpenSpotify}
-            aria-label="Spotify settings"
-          >
-            {settings.spotify_connected ? "Player" : "Connect"}{" "}
-            <span className={styles.rowChevron}>›</span>
-          </button>
-        </div>
 
-        <div className={styles.row}>
-          <div className={styles.rowText}>
-            <span className={styles.rowLabel}>Calendar</span>
-            <span className={styles.rowSub}>
-              {settings.calendar_connected ? "Google Calendar · read-only" : "not connected"}
-            </span>
+          <div className={styles.row}>
+            <div className={styles.rowText}>
+              <span className={styles.rowLabel}>Delete data</span>
+              <span className={styles.rowSub}>tasks, chat and profile</span>
+            </div>
+            <button
+              type="button"
+              className={`${styles.rowAction} ${styles.rowActionDanger}`}
+              onClick={onOpenDelete}
+              aria-label="Delete all data"
+            >
+              Delete <span className={styles.rowChevron}>›</span>
+            </button>
           </div>
-          <button
-            type="button"
-            className={styles.rowAction}
-            onClick={onOpenCalendar}
-            aria-label="Calendar settings"
-          >
-            {settings.calendar_connected ? "Manage" : "Connect"}{" "}
-            <span className={styles.rowChevron}>›</span>
-          </button>
         </div>
-
-        <div className={styles.row}>
-          <div className={styles.rowText}>
-            <span className={styles.rowLabel}>Your profile</span>
-            <span className={styles.rowSub}>what matches see</span>
-          </div>
-          <button
-            type="button"
-            className={styles.rowAction}
-            onClick={onOpenProfile}
-            aria-label="Open profile editor"
-          >
-            Edit <span className={styles.rowChevron}>›</span>
-          </button>
-        </div>
-
-        <div className={styles.row}>
-          <div className={styles.rowText}>
-            <span className={styles.rowLabel}>Delete data</span>
-            <span className={styles.rowSub}>tasks, chat and profile</span>
-          </div>
-          <button
-            type="button"
-            className={`${styles.rowAction} ${styles.rowActionDanger}`}
-            onClick={onOpenDelete}
-            aria-label="Delete all data"
-          >
-            Delete <span className={styles.rowChevron}>›</span>
-          </button>
-        </div>
-
-        {/* ── Footer ─────────────────────────────────────────────── */}
-        <p className={styles.footer}>
-          Everything stays on this Mac. Nothing is posted.
-        </p>
-
       </div>
     </div>
   );

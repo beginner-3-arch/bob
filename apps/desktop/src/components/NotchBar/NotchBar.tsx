@@ -1,5 +1,7 @@
 import styles from "./NotchBar.module.css";
 import type { NotchMode } from "../../lib/shellState";
+// Spec 18: same dot-face avatar as panel top bar
+import avatarUrl from "../../assets/avatar.svg?url";
 
 interface NotchCompactContext {
   title: string;
@@ -22,7 +24,7 @@ interface NotchBarProps {
 
 /** Default compact context (home/today) */
 const DEFAULT_CONTEXT: NotchCompactContext = {
-  title: "Lumi · today",
+  title: "today",
   sub: "nothing yet · hold to start",
 };
 
@@ -63,14 +65,9 @@ export default function NotchBar({
         }
       }}
     >
-      {/* Mascot avatar (dot-face, spec 18) */}
+      {/* Spec 18: dot-face avatar — same as panel top bar */}
       <span className={styles.mascot} aria-hidden>
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <circle cx="10" cy="10" r="10" fill="var(--accent-amber)" />
-          {/* half-closed eyes */}
-          <path d="M 5.5 9.2 A 1.7 1.7 0 0 0 8.9 9.2 Z" fill="var(--notch-bg)" />
-          <path d="M 11.1 9.2 A 1.7 1.7 0 0 0 14.5 9.2 Z" fill="var(--notch-bg)" />
-        </svg>
+        <img src={avatarUrl} width={20} height={20} alt="" draggable={false} />
       </span>
 
       {/* Due dot (minimized) */}
