@@ -271,7 +271,10 @@ export default function AnswerScreen({
 
     const timer = setTimeout(() => setMinDelayDone(true), readingDelayMs);
     void ask({ question, task, scripted });
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      questionRef.current = null;
+    };
   }, [question, task, scripted, ask]);
 
   const highlightLine = response?.line ?? (task?.course === "CS204" ? HIGHLIGHT_LINE : null);

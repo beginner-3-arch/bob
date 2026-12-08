@@ -1,0 +1,490 @@
+/* HuddleScreen — Spec 08 · Thursday Huddle (Rina's desktop side) */
+
+/* ---- Root ---------------------------------------------------------------- */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ---- Section header ------------------------------------------------------ */
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px 4px;
+  flex-shrink: 0;
+}
+
+.chip {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-lamp-text);
+  background: color-mix(in srgb, var(--accent-lamp) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-lamp) 30%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+}
+
+/* ---- Room header --------------------------------------------------------- */
+
+.roomHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 16px 6px;
+  flex-shrink: 0;
+}
+
+.roomInfo {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.roomTitle {
+  font: 700 12px/1 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.roomMeta {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.roomRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.roomIdBtn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font: 500 10px/1 var(--font-mono);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.roomIdBtn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-lamp);
+}
+
+.avatarRow {
+  display: flex;
+  gap: 4px;
+}
+
+.avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+  font: 700 11px/1 var(--font-sans);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.timer {
+  font: 700 12px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  min-width: 36px;
+  text-align: right;
+}
+
+.wrapUp {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent-lamp) 50%, transparent);
+  background: color-mix(in srgb, var(--accent-lamp) 12%, transparent);
+  color: var(--accent-lamp-text);
+  font: 600 11px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms;
+  white-space: nowrap;
+}
+
+.wrapUp:hover {
+  background: color-mix(in srgb, var(--accent-lamp) 20%, transparent);
+}
+
+/* ---- Two-column workspace ------------------------------------------------ */
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  padding: 0 16px 8px;
+}
+
+.padColumn {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---- Highlight banner (line:point — key demo moment) --------------------- */
+
+.highlightBanner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: color-mix(in srgb, var(--accent-lamp) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-lamp) 35%, transparent);
+  border-radius: var(--radius-sm);
+  animation: fadeIn 200ms ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.hlLineNum {
+  font: 700 13px/1 var(--font-mono);
+  color: var(--accent-lamp-text);
+  min-width: 18px;
+}
+
+.hlQuote {
+  font: 500 11px/1 var(--font-sans);
+  color: var(--accent-lamp-text);
+}
+
+/* ---- Code pad ------------------------------------------------------------ */
+
+.padWrap {
+  position: relative;
+  flex: 1;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+}
+
+.padLines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 36px;
+  padding: 8px 0;
+  background: var(--bg-raised);
+  border-right: 1px solid var(--border-subtle);
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.lineNum {
+  font: 400 11px/1.6 var(--font-mono);
+  color: var(--text-muted);
+  text-align: right;
+  padding-right: 8px;
+}
+
+.lineNumHighlight {
+  color: var(--accent-lamp-text);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--accent-lamp) 22%, transparent);
+}
+
+.padTextarea {
+  flex: 1;
+  width: 100%;
+  background: var(--bg-surface);
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font: 400 11px/1.6 var(--font-mono);
+  padding: 8px 10px 8px 44px;
+  resize: none;
+  overflow-x: auto;
+  overflow-y: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 2;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.padTextarea::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.padTextarea::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 2px;
+}
+
+/* ---- Chat ---------------------------------------------------------------- */
+
+.chatSection {
+  width: 220px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  min-height: 0;
+}
+
+.chatLog {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.chatLog::-webkit-scrollbar {
+  display: none;
+}
+
+.chatEmpty {
+  font: 400 11px/1.3 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.chatMsg {
+  font: 400 11px/1.4 var(--font-sans);
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+.chatWho {
+  font-weight: 700;
+  color: var(--accent-lamp-text);
+  margin-right: 4px;
+}
+
+.chatBody {
+  color: var(--text-secondary);
+}
+
+.chatRow {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.chatInput {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: 400 11px/1 var(--font-sans);
+  padding: 0 8px;
+  outline: none;
+  transition: border-color 120ms;
+}
+
+.chatInput:focus {
+  border-color: var(--accent-lamp);
+}
+
+.chatInput::placeholder {
+  color: var(--text-muted);
+}
+
+.chatSend {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font: 600 11px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms;
+  white-space: nowrap;
+}
+
+.chatSend:hover:not(:disabled) {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.chatSend:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---- Join overlay -------------------------------------------------------- */
+
+.joinOverlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  padding: 8px 24px 12px;
+  text-align: center;
+}
+
+.joinTitle {
+  font: 700 15px/1 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.joinSub {
+  font: 400 11px/1.3 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.joinGroup {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  max-width: 320px;
+}
+
+.joinInput {
+  flex: 1;
+  height: 32px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: 400 12px/1 var(--font-sans);
+  padding: 0 10px;
+  outline: none;
+  transition: border-color 120ms;
+}
+
+.joinInput:focus {
+  border-color: var(--accent-lamp);
+}
+
+.joinInput::placeholder {
+  color: var(--text-muted);
+}
+
+.joinOr {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.joinError {
+  font: 400 11px/1.3 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+/* ---- Buttons ------------------------------------------------------------- */
+
+.ctaPrimary {
+  height: 32px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+  font: 700 12px/1 var(--font-sans);
+  cursor: pointer;
+  transition: opacity 100ms;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ctaPrimary:hover:not(:disabled) { opacity: 0.88; }
+.ctaPrimary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.ctaSecondary {
+  height: 32px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 600 12px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms;
+  white-space: nowrap;
+}
+
+.ctaSecondary:hover:not(:disabled) { background: var(--bg-raised); }
+.ctaSecondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.ctaGhost {
+  height: 30px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+  transition: color 100ms, background 100ms;
+}
+
+.ctaGhost:hover { color: var(--text-primary); background: var(--bg-surface); }
+
+/* ---- Done overlay -------------------------------------------------------- */
+
+.doneOverlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  padding: 16px 24px;
+  text-align: center;
+}
+
+.doneIcon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.doneTitle {
+  font: 700 15px/1 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.doneSub {
+  font: 400 12px/1.5 var(--font-sans);
+  color: var(--text-secondary);
+  max-width: 280px;
+}

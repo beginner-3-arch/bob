@@ -274,7 +274,8 @@ export interface BuddyScreenProps {
   hobbyTag: string;
   demo?: boolean;
   onClose: () => void;
-  onOpenSession: () => void;
+  onOpenSession: (roomId?: string | null) => void;
+  onAsyncQuestionSent?: (questionId: string) => void;
 }
 
 export default function BuddyScreen({
@@ -284,12 +285,18 @@ export default function BuddyScreen({
   demo = false,
   onClose,
   onOpenSession,
+  onAsyncQuestionSent,
 }: BuddyScreenProps) {
-  const buddy = useBuddy({ task, anonId, hobbyTag, demo });
+  const buddy = useBuddy({ task, anonId, hobbyTag, demo, onAsyncQuestionSent });
 
   async function handleJoinInstant() {
-    const ok = await buddy.joinInstant();
-    if (ok) onOpenSession();
+    const res = await buddy.joinInstant();
+    if (res.ok) onOpenSession(res.roomId);
+  }
+
+  async function handleOpenScheduledSession() {
+    const roomId = await buddy.createSessionRoom();
+    onOpenSession(roomId);
   }
 
   const toastEl = buddy.answerToast ? (
@@ -331,7 +338,7 @@ export default function BuddyScreen({
           initials={card.initials}
           firstName={card.firstName}
           onClose={onClose}
-          onOpenSession={onOpenSession}
+          onOpenSession={() => void handleOpenScheduledSession()}
         />
         {toastEl}
       </div>

@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import styles from "./Panel.module.css";
 import type { PanelScreen } from "../../lib/shellState";
 import type { DemoState } from "../../lib/useDemoMode";
@@ -11,7 +11,10 @@ import AnswerScreen from "../Answer/AnswerScreen";
 import CheckinScreen from "../Checkin/CheckinScreen";
 import DoneScreen from "../Done/DoneScreen";
 import BuddyScreen from "../Buddy/BuddyScreen";
+import HuddleScreen from "../Huddle/HuddleScreen";
 import { saveDayRecord } from "../../lib/dayRecord";
+
+const SERVER_BASE = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
 
 type HomeTab = "today" | "calendar" | "tasks";
 
@@ -73,6 +76,51 @@ export default function Panel({
   const [activeQuestion, setActiveQuestion] = useState<string>("");
   /** Spec 04: tab to open on Home after an Ask suggestion lands */
   const [pendingTab, setPendingTab] = useState<HomeTab | undefined>(undefined);
+  /** Spec 08: room id created/opened from BuddyScreen → HuddleScreen */
+  const [sessionRoomId, setSessionRoomId] = useState<string | null>(null);
+  /** Spec 07/08: track unanswered async questions across screen transitions */
+  const [pendingQuestionIds, setPendingQuestionIds] = useState<string[]>([]);
+  const [asyncToast, setAsyncToast] = useState<string | null>(null);
+
+  const handleAsyncQuestionSent = useCallback((questionId: string) => {
+    setPendingQuestionIds((prev) => (prev.includes(questionId) ? prev : [...prev, questionId]));
+  }, []);
+
+  useEffect(() => {
+    if (pendingQuestionIds.length === 0) return;
+    let cancelled = false;
+
+    const checkAnswers = async () => {
+      try {
+        const res = await fetch(`${SERVER_BASE}/v1/questions?profile_id=${encodeURIComponent(anonId)}`);
+        if (!res.ok || cancelled) return;
+        const list = (await res.json()) as Array<{
+          id: string;
+          answer_text: string | null;
+          answered_by?: string | null;
+        }>;
+        const answered = list.filter(
+          (q) => pendingQuestionIds.includes(q.id) && q.answer_text
+        );
+        if (answered.length > 0 && !cancelled) {
+          const latest = answered[answered.length - 1];
+          const by = latest.answered_by ? `${latest.answered_by} · ` : "";
+          setAsyncToast(`${by}Answered by 07:12: ${latest.answer_text}`);
+          const answeredIds = new Set(answered.map((q) => q.id));
+          setPendingQuestionIds((prev) => prev.filter((id) => !answeredIds.has(id)));
+        }
+      } catch {
+        // transient poll error
+      }
+    };
+
+    const interval = setInterval(() => { void checkAnswers(); }, 1500);
+    void checkAnswers();
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [pendingQuestionIds, anonId]);
 
   const activeTask = todayTasks.activeTask;
   const dateISO = toLocalISO(demo.frozenDate ?? new Date());
@@ -228,10 +276,28 @@ export default function Panel({
             hobbyTag={hobbyTag}
             demo={demo.active}
             onClose={() => navigateTo("answer")}
-            onOpenSession={() => navigateTo("session")}
+            onOpenSession={(roomId) => {
+              setSessionRoomId(roomId ?? null);
+              navigateTo("session");
+            }}
+            onAsyncQuestionSent={handleAsyncQuestionSent}
           />
         );
-      case "session":   return <ScreenPlaceholder name="Session" />;
+      case "session":
+        return (
+          <HuddleScreen
+            roomId={sessionRoomId}
+            myName="Rina"
+            onWrapUp={() => {
+              setSessionRoomId(null);
+              navigateTo("done");
+            }}
+            onClose={() => {
+              setSessionRoomId(null);
+              navigateTo("home");
+            }}
+          />
+        );
       case "onboarding":return <ScreenPlaceholder name="Onboarding" />;
     }
   }
@@ -285,6 +351,19 @@ export default function Panel({
         {/* Body — flex fill between top bar and bottom bar */}
         <main className={styles.body}>
           {renderScreen()}
+          {asyncToast && screen !== "buddy" && (
+            <div className={styles.asyncToast} role="status" aria-live="polite">
+              <span className={styles.asyncToastText}>{asyncToast}</span>
+              <button
+                type="button"
+                className={styles.asyncToastClose}
+                onClick={() => setAsyncToast(null)}
+                aria-label="Dismiss answer notification"
+              >
+                ✕
+              </button>
+            </div>
+          )}
         </main>
 
         {/* Bottom bar — 38px */}

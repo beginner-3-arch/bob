@@ -93,6 +93,7 @@ interface MatchRecord {
 interface QuestionRecord {
   id: string;
   answer_text: string | null;
+  answered_by?: string | null;
 }
 
 interface UseBuddyOptions {
@@ -101,9 +102,17 @@ interface UseBuddyOptions {
   hobbyTag: string;
   /** Demo mode: forces seed data and sets instantCount=3 */
   demo?: boolean;
+  /** Notify parent (Panel) so answer polling persists across screen changes */
+  onAsyncQuestionSent?: (questionId: string) => void;
 }
 
-export function useBuddy({ task, anonId, hobbyTag, demo = false }: UseBuddyOptions) {
+export function useBuddy({
+  task,
+  anonId,
+  hobbyTag,
+  demo = false,
+  onAsyncQuestionSent,
+}: UseBuddyOptions) {
   const [state, setState] = useState<BuddyState>(() => ({
     step: "ladder",
     ladder: {
@@ -304,11 +313,34 @@ export function useBuddy({ task, anonId, hobbyTag, demo = false }: UseBuddyOptio
     }
   }, [task, anonId, hobbyTag, startMatchPoll]);
 
+  // ── Open / create huddle room ────────────────────────────────────────────
+
+  const createSessionRoom = useCallback(async (): Promise<string | null> => {
+    if (!task) return null;
+    try {
+      const res = await fetch(`${SERVER_BASE}/v1/rooms`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          course_code: task.course,
+          topic: task.title,
+          match_id: state.matchId,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { id?: string };
+      return data.id ?? null;
+    } catch {
+      return null;
+    }
+  }, [task, state.matchId]);
+
   // ── Join instant room (only available when ≥3 online) ────────────────────
 
-  const joinInstant = useCallback(async (): Promise<boolean> => {
-    if (!task || !state.ladder.instantAvail) return false;
+  const joinInstant = useCallback(async (): Promise<{ ok: boolean; roomId: string | null }> => {
+    if (!task || !state.ladder.instantAvail) return { ok: false, roomId: null };
     setState((s) => ({ ...s, posting: true }));
+    let roomId: string | null = null;
     try {
       await fetch(`${SERVER_BASE}/v1/match-requests`, {
         method: "POST",
@@ -321,26 +353,20 @@ export function useBuddy({ task, anonId, hobbyTag, demo = false }: UseBuddyOptio
           mode: "instant",
         }),
       });
+      roomId = await createSessionRoom();
     } catch {
       // Demo / offline resilience: still allow opening instant room when seeded
     } finally {
       setState((s) => ({ ...s, posting: false }));
     }
-    return true;
-  }, [task, state.ladder.instantAvail, anonId, hobbyTag]);
+    return { ok: true, roomId };
+  }, [task, state.ladder.instantAvail, anonId, hobbyTag, createSessionRoom]);
 
   // ── Send async question ──────────────────────────────────────────────────
 
   const pollQuestionAnswer = useCallback((questionId: string) => {
     if (questionPollRef.current) clearInterval(questionPollRef.current);
-    let attempts = 0;
     questionPollRef.current = setInterval(async () => {
-      attempts += 1;
-      if (attempts > 15) {
-        if (questionPollRef.current) clearInterval(questionPollRef.current);
-        questionPollRef.current = null;
-        return;
-      }
       try {
         const res = await fetch(`${SERVER_BASE}/v1/questions?profile_id=${encodeURIComponent(anonId)}`);
         if (!res.ok) return;
@@ -349,12 +375,13 @@ export function useBuddy({ task, anonId, hobbyTag, demo = false }: UseBuddyOptio
         if (found?.answer_text) {
           if (questionPollRef.current) clearInterval(questionPollRef.current);
           questionPollRef.current = null;
-          setState((s) => ({ ...s, answerToast: "Answered by 07:12" }));
+          const by = found.answered_by ? `${found.answered_by} · ` : "";
+          setState((s) => ({ ...s, answerToast: `${by}Answered by 07:12: ${found.answer_text}` }));
         }
       } catch {
         // Ignore transient poll error
       }
-    }, 2000);
+    }, 1500);
   }, [anonId]);
 
   const sendAsyncQuestion = useCallback(async (questionText: string) => {
@@ -390,15 +417,16 @@ export function useBuddy({ task, anonId, hobbyTag, demo = false }: UseBuddyOptio
       serverError: null,
     }));
 
-    if (demo) {
+    if (questionId) {
+      onAsyncQuestionSent?.(questionId);
+      pollQuestionAnswer(questionId);
+    } else if (demo) {
       if (demoToastRef.current) clearTimeout(demoToastRef.current);
       demoToastRef.current = setTimeout(() => {
         setState((s) => ({ ...s, answerToast: "Answered by 07:12" }));
       }, 600);
-    } else if (questionId) {
-      pollQuestionAnswer(questionId);
     }
-  }, [task, anonId, state.matchId, demo, pollQuestionAnswer]);
+  }, [task, anonId, state.matchId, demo, pollQuestionAnswer, onAsyncQuestionSent]);
 
   // ── Navigate to async compose ────────────────────────────────────────────
 
@@ -425,6 +453,7 @@ export function useBuddy({ task, anonId, hobbyTag, demo = false }: UseBuddyOptio
   return {
     ...state,
     bookThursday,
+    createSessionRoom,
     joinInstant,
     sendAsyncQuestion,
     startAsync,
