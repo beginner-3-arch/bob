@@ -23,6 +23,8 @@ export interface Settings {
   first_name: string;
   /** Spec 13 — calendar connected flag ("1"/"0") */
   calendar_connected: boolean;
+  /** Spec 14 — Spotify connected flag ("1"/"0") */
+  spotify_connected: boolean;
 }
 
 const STORAGE_KEY = "lumi_settings";
@@ -34,6 +36,7 @@ function parseSettingsMap(parsed: Partial<Record<string, string>>): Settings {
     deadline_nudges:     parsed["deadline_nudges"]     !== "0", // default ON
     first_name:          parsed["first_name"]          ?? "",
     calendar_connected:  parsed["calendar_connected"]  === "1",
+    spotify_connected:   parsed["spotify_connected"]   === "1",
   };
 }
 
@@ -50,6 +53,7 @@ function loadSettings(): Settings {
     deadline_nudges:    true,  // spec: default on
     first_name:         "",
     calendar_connected: false,
+    spotify_connected:  false,
   };
 }
 
@@ -60,30 +64,46 @@ function persistSettings(s: Settings) {
     deadline_nudges:    s.deadline_nudges    ? "1" : "0",
     first_name:         s.first_name,
     calendar_connected: s.calendar_connected ? "1" : "0",
+    spotify_connected:  s.spotify_connected  ? "1" : "0",
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
 }
 
+const settingsListeners = new Set<(next: Settings) => void>();
+
+function notifySettingsListeners(next: Settings) {
+  for (const listener of settingsListeners) {
+    listener(next);
+  }
+}
+
 export function useSettings() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
+
+  useEffect(() => {
+    settingsListeners.add(setSettingsState);
+    return () => {
+      settingsListeners.delete(setSettingsState);
+    };
+  }, []);
 
   // Hydrate from SQLite settings table when running inside Tauri
   useEffect(() => {
     let cancelled = false;
     void loadSettingsFromDb().then((dbMap) => {
       if (cancelled || !dbMap || Object.keys(dbMap).length === 0) return;
-      setSettingsState((prev) => {
-        const merged = parseSettingsMap({
-          read_screen:        prev.read_screen        ? "1" : "0",
-          quiet_focus:        prev.quiet_focus        ? "1" : "0",
-          deadline_nudges:    prev.deadline_nudges    ? "1" : "0",
-          first_name:         prev.first_name,
-          calendar_connected: prev.calendar_connected ? "1" : "0",
-          ...dbMap,
-        });
-        persistSettings(merged);
-        return merged;
+      const prev = loadSettings();
+      const merged = parseSettingsMap({
+        read_screen:        prev.read_screen        ? "1" : "0",
+        quiet_focus:        prev.quiet_focus        ? "1" : "0",
+        deadline_nudges:    prev.deadline_nudges    ? "1" : "0",
+        first_name:         prev.first_name,
+        calendar_connected: prev.calendar_connected ? "1" : "0",
+        spotify_connected:  prev.spotify_connected  ? "1" : "0",
+        ...dbMap,
       });
+      persistSettings(merged);
+      notifySettingsListeners(merged);
     });
     return () => { cancelled = true; };
   }, []);
@@ -91,11 +111,9 @@ export function useSettings() {
   const saveSetting = useCallback(<K extends keyof Settings>(key: K, value: Settings[K]) => {
     const strVal = typeof value === "boolean" ? (value ? "1" : "0") : String(value);
     void saveSettingToDb(key, strVal);
-    setSettingsState((prev) => {
-      const next = { ...prev, [key]: value };
-      persistSettings(next);
-      return next;
-    });
+    const next = { ...loadSettings(), [key]: value };
+    persistSettings(next);
+    notifySettingsListeners(next);
   }, []);
 
   return { settings, saveSetting };
@@ -133,4 +151,5 @@ export function clearAllData() {
 
   // Clear SQLite local tables in Tauri
   void clearAllDataInDb();
+  notifySettingsListeners(loadSettings());
 }

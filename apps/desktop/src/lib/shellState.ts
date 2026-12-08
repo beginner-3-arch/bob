@@ -9,7 +9,7 @@
 /** Visible notch sub-state (spec 11) */
 export type NotchMode = "minimized" | "compact";
 
-/** Active full-screen panel (spec 03–08, spec 12–13) */
+/** Active full-screen panel (spec 03–08, spec 12–14) */
 export type PanelScreen =
   | "home"
   | "ask"
@@ -26,7 +26,10 @@ export type PanelScreen =
   | "task-new"
   | "task-edit"
   | "calendar-connect"
-  | "calendar-connected";
+  | "calendar-connected"
+  | "spotify-connect"
+  | "spotify"
+  | "spotify-lyrics";
 
 export type ShellState =
   | { mode: "idle";      notch: NotchMode; lastScreen: PanelScreen }

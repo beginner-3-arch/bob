@@ -6,11 +6,12 @@ import { useTodayTasks } from "./lib/useTodayTasks";
 import { useProfile, clearProfile } from "./lib/useProfile";
 import { useFocusTimer, formatMMSS } from "./lib/useFocusTimer";
 import { setPanelSize, setFinishSetupVisible } from "./lib/tauriBridge";
-import { clearAllData } from "./lib/useSettings";
+import { clearAllData, useSettings } from "./lib/useSettings";
 import NotchBar from "./components/NotchBar/NotchBar";
 import Listening from "./components/Listening/Listening";
 import Panel from "./components/Panel/Panel";
 import OnboardingScreen from "./components/Onboarding/OnboardingScreen";
+import { SPOTIFY_TRACKS } from "./lib/spotify";
 import type { PanelScreen } from "./lib/shellState";
 import type { Profile } from "./lib/useProfile";
 
@@ -18,6 +19,10 @@ export default function App() {
   const { state, send, openScreen, startHold, endHold, cancelHold } = useShell();
   const demo = useDemoMode();
   const todayTasks = useTodayTasks(demo.frozenDate);
+  const { settings } = useSettings();
+  // Spec 14: Spotify playback state lifted to App so notch can read it
+  const [spotifyPlaying, setSpotifyPlaying] = useState(true);
+  const [spotifyTrackIndex, setSpotifyTrackIndex] = useState(0);
   const { tasks, activeTask, doneCount, totalCount, dueTonightCount, resetTasks } = todayTasks;
   const { profile, updateProfile, resetProfile, isOnboarded, setupPending } = useProfile();
 
@@ -230,6 +235,21 @@ export default function App() {
           sub: "Google Calendar · read-only",
           dueDot: hasDueTonight,
         };
+      case "spotify-connect":
+        return {
+          title: "Spotify",
+          sub: "only what is playing",
+          dueDot: hasDueTonight,
+        };
+      case "spotify":
+      case "spotify-lyrics": {
+        const track = SPOTIFY_TRACKS[spotifyTrackIndex];
+        return {
+          title: track.title,
+          sub: spotifyPlaying ? `${track.artist} · Spotify` : "Paused · Spotify",
+          dueDot: hasDueTonight,
+        };
+      }
       default:
         return {
           title: "Lumi · today",
@@ -239,6 +259,7 @@ export default function App() {
     }
   }
 
+  const spotifyNotchTrack = SPOTIFY_TRACKS[spotifyTrackIndex];
   const notchContext = showFocusNotch
     ? {
         title: focusNotchTitle,
@@ -249,9 +270,15 @@ export default function App() {
           onClick: focusTimer.togglePause,
         },
       }
-    : buildNotchContext(
-        state.mode === "idle" ? state.lastScreen : "home"
-      );
+    : settings.spotify_connected
+      ? {
+          title: spotifyNotchTrack.title,
+          sub: spotifyPlaying ? `${spotifyNotchTrack.artist} · Spotify` : "Paused · Spotify",
+          dueDot: dueTonightCount > 0,
+        }
+      : buildNotchContext(
+          state.mode === "idle" ? state.lastScreen : "home"
+        );
 
   // ---- Onboarding overlay (bypasses panel shell) -------------------------
   const showOnboarding =
@@ -279,6 +306,14 @@ export default function App() {
 
   // ---- Render ----------------------------------------------------------------
   if (state.mode === "idle") {
+    // Spec 14: compact click when Spotify is connected → open spotify screen
+    const handleNotchEndHold = !showFocusNotch && settings.spotify_connected
+      ? () => {
+          cancelHold();
+          openScreen("spotify");
+        }
+      : endHold;
+
     return (
       <NotchBar
         mode={state.notch}
@@ -286,10 +321,10 @@ export default function App() {
         onMouseEnter={() => send("MOUSE_ENTER")}
         onMouseLeave={() => send("MOUSE_LEAVE")}
         onPointerDown={startHold}
-        onPointerUp={endHold}
+        onPointerUp={handleNotchEndHold}
         onPointerCancel={cancelHold}
         onHoldStart={startHold}
-        onHoldEnd={endHold}
+        onHoldEnd={handleNotchEndHold}
       />
     );
   }
@@ -320,6 +355,10 @@ export default function App() {
       profile={profile}
       onUpdateProfile={updateProfile}
       onDeleteAll={handleDeleteAll}
+      spotifyPlaying={spotifyPlaying}
+      spotifyTrackIndex={spotifyTrackIndex}
+      onSpotifyPlayingChange={setSpotifyPlaying}
+      onSpotifyTrackIndexChange={setSpotifyTrackIndex}
     />
   );
 }

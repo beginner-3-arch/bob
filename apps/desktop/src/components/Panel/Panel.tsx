@@ -21,6 +21,10 @@ import { useSettings } from "../../lib/useSettings";
 import type { Profile } from "../../lib/useProfile";
 import TaskFormScreen from "../TaskForm/TaskFormScreen";
 import CalendarConnectScreen from "../CalendarConnect/CalendarConnectScreen";
+import SpotifyConnectScreen from "../Spotify/SpotifyConnectScreen";
+import SpotifyScreen from "../Spotify/SpotifyScreen";
+import SpotifyLyricsScreen from "../Spotify/SpotifyLyricsScreen";
+import { SPOTIFY_TRACKS } from "../../lib/spotify";
 
 const SERVER_BASE = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
 
@@ -66,6 +70,11 @@ interface PanelProps {
   onUpdateProfile: (patch: Partial<Profile>) => void;
   /** Spec 12: callback when delete confirmed — clears all data and returns to onboarding */
   onDeleteAll: () => void;
+  /** Spec 14: Spotify lifted state */
+  spotifyPlaying: boolean;
+  spotifyTrackIndex: number;
+  onSpotifyPlayingChange: (playing: boolean) => void;
+  onSpotifyTrackIndexChange: (index: number) => void;
 }
 
 // Buddy is intentionally excluded from global nav — spec 07 AC #1:
@@ -94,6 +103,10 @@ export default function Panel({
   profile,
   onUpdateProfile,
   onDeleteAll,
+  spotifyPlaying,
+  spotifyTrackIndex,
+  onSpotifyPlayingChange,
+  onSpotifyTrackIndexChange,
 }: PanelProps) {
   const { settings, saveSetting } = useSettings();
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
@@ -112,6 +125,8 @@ export default function Panel({
   const [taskToast, setTaskToast] = useState<string | null>(null);
   /** Spec 13: toast after calendar connect/disconnect */
   const [calendarToast, setCalendarToast] = useState<string | null>(null);
+  /** Spec 14: Spotify toast */
+  const [spotifyToast, setSpotifyToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (!profileToast) return;
@@ -130,6 +145,12 @@ export default function Panel({
     const t = setTimeout(() => setCalendarToast(null), 2200);
     return () => clearTimeout(t);
   }, [calendarToast]);
+
+  useEffect(() => {
+    if (!spotifyToast) return;
+    const t = setTimeout(() => setSpotifyToast(null), 2200);
+    return () => clearTimeout(t);
+  }, [spotifyToast]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
@@ -291,6 +312,31 @@ export default function Panel({
     setCalendarToast("Calendar disconnected");
   }, [saveSetting]);
 
+  // ---- Spotify handlers (spec 14) --------------------------------------
+  const handleSpotifyConnect = useCallback(() => {
+    saveSetting("spotify_connected", true);
+    setSpotifyToast("Spotify connected");
+    navigateTo("spotify");
+  }, [saveSetting, navigateTo]);
+
+  const handleSpotifyDisconnect = useCallback(() => {
+    saveSetting("spotify_connected", false);
+    setSpotifyToast("Spotify disconnected");
+    navigateTo("spotify-connect");
+  }, [saveSetting, navigateTo]);
+
+  const handleSpotifyTogglePlay = useCallback(() => {
+    onSpotifyPlayingChange(!spotifyPlaying);
+  }, [onSpotifyPlayingChange, spotifyPlaying]);
+
+  const handleSpotifyNext = useCallback(() => {
+    onSpotifyTrackIndexChange((spotifyTrackIndex + 1) % SPOTIFY_TRACKS.length);
+  }, [onSpotifyTrackIndexChange, spotifyTrackIndex]);
+
+  const handleSpotifyPrev = useCallback(() => {
+    onSpotifyTrackIndexChange((spotifyTrackIndex - 1 + SPOTIFY_TRACKS.length) % SPOTIFY_TRACKS.length);
+  }, [onSpotifyTrackIndexChange, spotifyTrackIndex]);
+
   function renderScreen() {
     switch (screen) {
       case "home":
@@ -423,6 +469,7 @@ export default function Panel({
             onOpenProfile={() => navigateTo("profile")}
             onOpenDelete={() => navigateTo("delete")}
             onOpenCalendar={() => navigateTo(settings.calendar_connected ? "calendar-connected" : "calendar-connect")}
+            onOpenSpotify={() => navigateTo(settings.spotify_connected ? "spotify" : "spotify-connect")}
           />
         );
       case "profile":
@@ -488,6 +535,42 @@ export default function Panel({
         );
       case "onboarding":
         return <ScreenPlaceholder name="Onboarding" />;
+      case "spotify-connect":
+        return (
+          <SpotifyConnectScreen
+            onConnect={handleSpotifyConnect}
+            onNotNow={() => navigateTo("settings")}
+          />
+        );
+      case "spotify": {
+        const track = SPOTIFY_TRACKS[spotifyTrackIndex];
+        const nextTrack = SPOTIFY_TRACKS[(spotifyTrackIndex + 1) % SPOTIFY_TRACKS.length];
+        return (
+          <SpotifyScreen
+            track={track}
+            nextTrack={nextTrack}
+            playing={spotifyPlaying}
+            onTogglePlay={handleSpotifyTogglePlay}
+            onPrev={handleSpotifyPrev}
+            onNext={handleSpotifyNext}
+            onLyrics={() => navigateTo("spotify-lyrics")}
+            onDisconnect={handleSpotifyDisconnect}
+          />
+        );
+      }
+      case "spotify-lyrics": {
+        const track = SPOTIFY_TRACKS[spotifyTrackIndex];
+        return (
+          <SpotifyLyricsScreen
+            track={track}
+            playing={spotifyPlaying}
+            onTogglePlay={handleSpotifyTogglePlay}
+            onPrev={handleSpotifyPrev}
+            onNext={handleSpotifyNext}
+            onPlayer={() => navigateTo("spotify")}
+          />
+        );
+      }
     }
   }
 
@@ -554,6 +637,11 @@ export default function Panel({
           {calendarToast && (
             <div className={styles.profileToast} role="status" aria-live="polite">
               {calendarToast}
+            </div>
+          )}
+          {spotifyToast && (
+            <div className={styles.profileToast} role="status" aria-live="polite">
+              {spotifyToast}
             </div>
           )}
           {asyncToast && screen !== "buddy" && (

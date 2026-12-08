@@ -17,6 +17,8 @@ interface SettingsScreenProps {
   onOpenDelete: () => void;
   /** Spec 13: open calendar connect/connected screen */
   onOpenCalendar?: () => void;
+  /** Spec 14: open Spotify connect/player screen */
+  onOpenSpotify?: () => void;
 }
 
 export default function SettingsScreen({
@@ -25,6 +27,7 @@ export default function SettingsScreen({
   onOpenProfile,
   onOpenDelete,
   onOpenCalendar,
+  onOpenSpotify,
 }: SettingsScreenProps) {
   return (
     <div className={styles.root}>
@@ -80,6 +83,24 @@ export default function SettingsScreen({
 
         {/* ── YOUR DATA ──────────────────────────────────────────── */}
         <div className={styles.sectionLabel}>Your Data</div>
+
+        <div className={styles.row}>
+          <div className={styles.rowText}>
+            <span className={styles.rowLabel}>Spotify</span>
+            <span className={styles.rowSub}>
+              {settings.spotify_connected ? "only what is playing" : "not connected"}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={styles.rowAction}
+            onClick={onOpenSpotify}
+            aria-label="Spotify settings"
+          >
+            {settings.spotify_connected ? "Player" : "Connect"}{" "}
+            <span className={styles.rowChevron}>›</span>
+          </button>
+        </div>
 
         <div className={styles.row}>
           <div className={styles.rowText}>

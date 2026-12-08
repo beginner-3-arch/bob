@@ -1,0 +1,146 @@
+/* SpotifyConnectScreen — Spec 14 · Screen 31 */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---- Header -------------------------------------------------------- */
+.header {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 10px 16px 6px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.headerTitle {
+  font: 700 12px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.headerSub {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+}
+
+/* ---- Scroll area --------------------------------------------------- */
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 16px 4px;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scroll::-webkit-scrollbar { display: none; }
+
+/* ---- CTA block ----------------------------------------------------- */
+.cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 4px;
+  text-align: center;
+}
+
+.ctaIcon {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.ctaHeadline {
+  font: 600 13px/1.3 var(--font-sans);
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.ctaBody {
+  font: 400 11px/1.4 var(--font-sans);
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* ---- Section label ------------------------------------------------- */
+.sectionLabel {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* ---- Bullet list --------------------------------------------------- */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.list li {
+  font: 400 12px/1.4 var(--font-sans);
+  color: var(--text-secondary);
+  padding-left: 12px;
+  position: relative;
+}
+
+.list li::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  color: var(--text-muted);
+}
+
+/* ---- Actions ------------------------------------------------------- */
+.actions {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px 10px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.notNowBtn {
+  flex: 1;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms, color 100ms;
+}
+
+.notNowBtn:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.connectBtn {
+  flex: 2;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: #1db954;
+  color: #fff;
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: opacity 100ms;
+}
+
+.connectBtn:hover {
+  opacity: 0.88;
+}

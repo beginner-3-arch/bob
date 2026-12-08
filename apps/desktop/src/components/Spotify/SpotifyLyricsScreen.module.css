@@ -1,0 +1,150 @@
+/* SpotifyLyricsScreen — Spec 14 · Screens 20–23 */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---- Header -------------------------------------------------------- */
+.header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 16px 6px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.eyebrow {
+  font: 700 10px/1 var(--font-sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #1db954;
+}
+
+.headerSub {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- Scroll area --------------------------------------------------- */
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 16px 4px;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scroll::-webkit-scrollbar { display: none; }
+
+/* ---- Estado -------------------------------------------------------- */
+.estado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.estadoTag {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.estadoPlaying {
+  background: color-mix(in srgb, #1db954 15%, transparent);
+  color: #1db954;
+}
+
+.estadoPaused {
+  background: var(--bg-raised);
+  color: var(--text-muted);
+}
+
+.position {
+  font: 400 11px/1 var(--font-mono, monospace);
+  color: var(--text-muted);
+}
+
+/* ---- Lyrics -------------------------------------------------------- */
+.lyricsBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lyricLine {
+  font: 400 13px/1.5 var(--font-sans);
+  color: var(--text-muted);
+  margin: 0;
+  transition: color 200ms, font-weight 200ms;
+}
+
+.lyricHighlight {
+  font: 600 14px/1.5 var(--font-sans);
+  color: var(--text-primary);
+}
+
+/* ---- Controls ------------------------------------------------------ */
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 10px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ctrlBtn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  transition: background 100ms, color 100ms;
+}
+
+.ctrlBtn:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.ctrlPlay {
+  font-size: 20px;
+  color: var(--text-primary);
+}
+
+.playerBtn {
+  margin-left: auto;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 11px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms, color 100ms, border-color 100ms;
+}
+
+.playerBtn:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
