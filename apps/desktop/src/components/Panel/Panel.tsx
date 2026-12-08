@@ -13,6 +13,7 @@ import DoneScreen from "../Done/DoneScreen";
 import BuddyScreen from "../Buddy/BuddyScreen";
 import HuddleScreen from "../Huddle/HuddleScreen";
 import { saveDayRecord } from "../../lib/dayRecord";
+import { detectQuestionLang } from "../../lib/useHintEngine";
 
 const SERVER_BASE = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
 
@@ -47,6 +48,9 @@ interface PanelProps {
   anonId: string;
   /** first hobby tag from profile — used in match request */
   hobbyTag: string;
+  /** Spec 10 adaptive persona — forwarded to AnswerScreen / llm_hint */
+  personaTags?: string[];
+  personaPlans?: string[];
 }
 
 // Buddy is intentionally excluded from global nav — spec 07 AC #1:
@@ -69,6 +73,8 @@ export default function Panel({
   focusTimer,
   anonId,
   hobbyTag,
+  personaTags = [],
+  personaPlans = [],
 }: PanelProps) {
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
@@ -81,6 +87,23 @@ export default function Panel({
   /** Spec 07/08: track unanswered async questions across screen transitions */
   const [pendingQuestionIds, setPendingQuestionIds] = useState<string[]>([]);
   const [asyncToast, setAsyncToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+    let unlisten: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<void>("lumi-memory-cleared", () => {
+        setAsyncToast("Lumi memory cleared");
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => setAsyncToast(null), 3000);
+      })
+    ).then((fn) => { unlisten = fn; }).catch(() => {});
+    return () => {
+      unlisten?.();
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   const handleAsyncQuestionSent = useCallback((questionId: string) => {
     setPendingQuestionIds((prev) => (prev.includes(questionId) ? prev : [...prev, questionId]));
@@ -208,12 +231,16 @@ export default function Panel({
             activeTask={activeTask}
           />
         );
-      case "answer":
+      case "answer": {
+        const lang = detectQuestionLang(activeQuestion);
         return (
           <AnswerScreen
             question={activeQuestion}
             task={activeTask}
-            scripted={demo.active}
+            scripted={demo.scripted || demo.active}
+            persona={{ tags: personaTags, plans: personaPlans, lang }}
+            dayOpenCount={todayTasks.tasks.length}
+            dayDueTonight={todayTasks.dueTonightCount}
             onStartFocus={() => {
               focusTimer.start(defaultFocusDuration);
               navigateTo("focus");
@@ -222,6 +249,7 @@ export default function Panel({
             onSwitchTab={handleSwitchTab}
           />
         );
+      }
       case "focus":
         return (
           <FocusScreen

@@ -11,11 +11,14 @@ import { listen } from "@tauri-apps/api/event";
 
 interface DemoConfig {
   seeded_day: string | null;
+  scripted?: boolean;
 }
 
 export interface DemoState {
   /** true when demo mode is active */
   active: boolean;
+  /** true when --scripted CLI flag is set (forces seed answers without freezing date) */
+  scripted: boolean;
   /**
    * Frozen Date representing the story clock.
    * null when demo mode is off (use real Date.now()).
@@ -34,16 +37,20 @@ function parseDate(iso: string): Date {
 }
 
 export function useDemoMode(): DemoState {
-  const [state, setState] = useState<DemoState>({ active: false, frozenDate: null });
+  const [state, setState] = useState<DemoState>({ active: false, scripted: false, frozenDate: null });
 
   useEffect(() => {
     if (!isTauri()) return;
 
-    // 1. Read the config once on mount (handles --seeded-day on startup)
+    // 1. Read the config once on mount (handles --seeded-day / --scripted on startup)
     invoke<DemoConfig>("get_demo_config")
       .then((cfg) => {
-        if (cfg.seeded_day) {
-          setState({ active: true, frozenDate: parseDate(cfg.seeded_day) });
+        if (cfg.seeded_day || cfg.scripted) {
+          setState({
+            active: Boolean(cfg.seeded_day),
+            scripted: Boolean(cfg.scripted),
+            frozenDate: cfg.seeded_day ? parseDate(cfg.seeded_day) : null,
+          });
         }
       })
       .catch(console.warn);
@@ -55,10 +62,10 @@ export function useDemoMode(): DemoState {
       invoke<DemoConfig>("get_demo_config")
         .then((cfg) => {
           const date = cfg.seeded_day ? parseDate(cfg.seeded_day) : new Date();
-          setState({ active: true, frozenDate: date });
+          setState({ active: true, scripted: Boolean(cfg.scripted), frozenDate: date });
         })
         .catch(() => {
-          setState({ active: true, frozenDate: new Date() });
+          setState((prev) => ({ ...prev, active: true, frozenDate: new Date() }));
         });
     })
       .then((fn) => { unlisten = fn; })

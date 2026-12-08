@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./AnswerScreen.module.css";
 import type { Task } from "../../lib/useTodayTasks";
 import { useHintEngine } from "../../lib/useHintEngine";
-import type { HintResponse } from "../../lib/useHintEngine";
+import type { HintResponse, HintPersona, HintScreen } from "../../lib/useHintEngine";
 
 // ---- BFS seed code (spec 05 AC: editor ambient for CS204 line 40) --------
 
@@ -70,6 +70,21 @@ if __name__ == "__main__":
 
 const BFS_LINES = BFS_CODE.split("\n");
 const HIGHLIGHT_LINE = 40; // 1-based
+const SCREEN_START_LINE = 30;
+const SCREEN_END_LINE = 50;
+
+function buildSeedScreen(question: string, task: Task | null): HintScreen | undefined {
+  const isCodeQuestion = /\b(bfs|queue|antrian|lab3|line\s*40|baris\s*40|code|kode)\b/i.test(question);
+  if (task?.course !== "CS204" && !isCodeQuestion) return undefined;
+  return {
+    source: "seed-editor",
+    file_name: "lab3.py",
+    language: "python",
+    start_line: SCREEN_START_LINE,
+    end_line: Math.min(SCREEN_END_LINE, BFS_LINES.length),
+    text: BFS_LINES.slice(SCREEN_START_LINE - 1, SCREEN_END_LINE).join("\n"),
+  };
+}
 
 // ---- Ambient editor --------------------------------------------------
 
@@ -241,6 +256,11 @@ interface AnswerScreenProps {
   question: string;
   task: Task | null;
   scripted?: boolean;
+  persona?: HintPersona;
+  /** Count of open tasks today — forwarded to llm_hint for context */
+  dayOpenCount?: number;
+  /** Count of tasks due tonight — forwarded to llm_hint for context */
+  dayDueTonight?: number;
   onStartFocus: () => void;
   onFindBuddy: () => void;
   onSwitchTab?: (tab: "calendar" | "tasks") => void;
@@ -250,6 +270,9 @@ export default function AnswerScreen({
   question,
   task,
   scripted = false,
+  persona,
+  dayOpenCount,
+  dayDueTonight,
   onStartFocus,
   onFindBuddy,
   onSwitchTab,
@@ -270,12 +293,13 @@ export default function AnswerScreen({
     const readingDelayMs = prefersReducedMotion ? 0 : 700;
 
     const timer = setTimeout(() => setMinDelayDone(true), readingDelayMs);
-    void ask({ question, task, scripted });
+    const screen = buildSeedScreen(question, task);
+    void ask({ question, task, scripted, persona, screen, dayOpenCount, dayDueTonight });
     return () => {
       clearTimeout(timer);
       questionRef.current = null;
     };
-  }, [question, task, scripted, ask]);
+  }, [question, task, scripted, persona, dayOpenCount, dayDueTonight, ask]);
 
   const highlightLine = response?.line ?? (task?.course === "CS204" ? HIGHLIGHT_LINE : null);
   const showEditor = task?.course === "CS204" || response?.line != null;

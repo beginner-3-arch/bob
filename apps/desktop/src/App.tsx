@@ -150,6 +150,8 @@ export default function App() {
       focusTimer={focusTimer}
       anonId={profile.anon_id}
       hobbyTag={profile.tags[0] ?? ""}
+      personaTags={profile.tags}
+      personaPlans={profile.plans}
     />
   );
 }

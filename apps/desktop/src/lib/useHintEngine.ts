@@ -20,12 +20,32 @@ import type { Task } from "./useTodayTasks";
 
 export type HintIntent = "schedule" | "assignments" | "technical" | "fallback";
 
+export interface HintScreen {
+  source?: "seed-editor" | "file" | "clipboard";
+  file_name?: string;
+  language?: string;
+  start_line?: number;
+  end_line?: number;
+  text?: string;
+}
+
+export interface HintPersona {
+  tags: string[];
+  plans: string[];
+  lang: string;
+}
+
 export interface HintRequest {
   question: string;
   task: Task | null;
   /** Whether demo/scripted mode is active — forces seed answer */
   scripted?: boolean;
-  persona?: { tags: string[]; plans: string[]; lang: string };
+  screen?: HintScreen;
+  persona?: HintPersona;
+  /** Number of open tasks today (for context) */
+  dayOpenCount?: number;
+  /** Number of tasks due tonight (for context) */
+  dayDueTonight?: number;
 }
 
 export interface HintResponse {
@@ -75,18 +95,81 @@ const SEED_FALLBACK: HintResponse = {
   switch_tab: null,
 };
 
-// ---- Intent routing (client-side, mirrors spec 10 for seed path) --------
+// ---- Intent & language detection (client-side, mirrors spec 10) ------
 
-function routeIntent(question: string): HintIntent {
+const ID_QUESTION_WORDS = new Set([
+  "apa", "apakah", "kenapa", "mengapa", "bagaimana", "gimana", "kapan", "mana",
+  "siapa", "jelaskan", "tolong", "bantu", "bisa", "cek", "baris", "tugas",
+  "jadwal", "kalender", "antrian", "saya", "aku", "kamu", "ini", "itu", "yang",
+  "di", "ke", "dari", "hari", "malam", "besok", "kosong", "salah", "tenggat",
+  "kok", "nggak", "gak", "tidak", "bukan", "sudah", "belum", "kodenya",
+]);
+
+const EN_QUESTION_WORDS = new Set([
+  "what", "whats", "why", "how", "when", "where", "who", "explain", "help",
+  "please", "can", "check", "line", "lines", "task", "tasks", "assignment",
+  "assignments", "schedule", "calendar", "queue", "my", "me", "you", "this",
+  "that", "the", "is", "are", "today", "tonight", "tomorrow", "empty",
+  "wrong", "due", "not", "does", "do", "did", "code", "function",
+]);
+
+const ID_HINT_MARKERS = new Set([
+  "yang", "dan", "di", "ke", "dari", "untuk", "dengan", "pada", "tidak",
+  "bukan", "saat", "sebelum", "sesudah", "kamu", "saya", "aku", "ini", "itu",
+  "baris", "antrian", "tugas", "jadwal", "cek", "bayangkan", "bisa", "akan",
+  "sudah", "masih", "malam", "tenggat", "keluar", "masuk", "tandai", "grafik",
+  "tetangga", "kata", "tiga", "buka", "selesaikan", "kalau", "lebih",
+]);
+
+const EN_HINT_MARKERS = new Set([
+  "the", "you", "your", "is", "are", "not", "before", "after", "when", "with",
+  "from", "this", "that", "line", "mark", "think", "have", "due",
+  "tonight", "open", "three", "ask", "working", "skipped", "visited", "pop",
+  "already", "their", "neighbours", "neighbors", "check", "try",
+]);
+
+function tokenizeWords(s: string): string[] {
+  return s.toLowerCase().replace(/['’]/g, "").match(/[a-z0-9]+/g) ?? [];
+}
+
+export function detectQuestionLang(question: string): "id" | "en" {
+  const words = tokenizeWords(question);
+  let idScore = 0;
+  let enScore = 0;
+  for (const w of words) {
+    if (ID_QUESTION_WORDS.has(w)) idScore++;
+    if (EN_QUESTION_WORDS.has(w)) enScore++;
+  }
+  return idScore > enScore ? "id" : "en";
+}
+
+export function routeIntent(question: string): HintIntent {
   const q = question.toLowerCase();
-  if (q.includes("schedule") || q.includes("calendar") || q.includes("today")) return "schedule";
-  if (q.includes("assignment") || q.includes("task") || q.includes("due") || q.includes("homework")) return "assignments";
-  if (q.includes("why") || q.includes("how") || q.includes("error") || q.includes("line") ||
-      q.includes("code") || q.includes("bug") || q.includes("bfs") || q.includes("queue")) return "technical";
+  if (
+    q.includes("schedule") || q.includes("calendar") || q.includes("today") ||
+    q.includes("jadwal") || q.includes("kalender") || q.includes("hari ini")
+  ) {
+    return "schedule";
+  }
+  if (
+    q.includes("assignment") || q.includes("task") || q.includes("due") || q.includes("homework") ||
+    q.includes("tugas") || q.includes("tenggat") || q.includes("malam ini")
+  ) {
+    return "assignments";
+  }
+  if (
+    q.includes("why") || q.includes("how") || q.includes("error") || q.includes("line") ||
+    q.includes("code") || q.includes("bug") || q.includes("bfs") || q.includes("queue") ||
+    q.includes("kenapa") || q.includes("mengapa") || q.includes("bagaimana") || q.includes("gimana") ||
+    q.includes("jelaskan") || q.includes("baris") || q.includes("kode") || q.includes("antrian") ||
+    q.includes("kosong") || q.includes("salah")
+  ) {
+    return "technical";
+  }
   return "fallback";
 }
 
-function pickSeed(intent: HintIntent, task: Task | null): HintResponse {
+export function pickSeed(intent: HintIntent, task: Task | null): HintResponse {
   if (intent === "schedule") return SEED_SCHEDULE;
   if (intent === "assignments") return SEED_ASSIGNMENTS;
   if (intent === "technical" && (!task || task.course === "CS204")) return SEED_BFS;
@@ -100,12 +183,22 @@ function countWords(s: string): number {
 }
 
 function hasLongCodeBlock(hint: string): boolean {
-  // Match ```...``` or indented blocks with > 3 lines
+  // 1. Fenced code blocks ```...``` with > 3 content lines
   const fenced = hint.match(/```[\s\S]*?```/g);
   if (fenced) {
     for (const block of fenced) {
       const lines = block.split("\n").length - 2; // subtract fence lines
       if (lines > 3) return true;
+    }
+  }
+  // 2. Indented code blocks (4 spaces or tab) with > 3 consecutive lines
+  let consecutiveIndented = 0;
+  for (const line of hint.split("\n")) {
+    if (/^(?: {4}|\t)\S/.test(line)) {
+      consecutiveIndented++;
+      if (consecutiveIndented > 3) return true;
+    } else {
+      consecutiveIndented = 0;
     }
   }
   return false;
@@ -116,15 +209,50 @@ function hasForbiddenPhrases(hint: string): boolean {
   return lower.includes("solution:") ||
     lower.includes("here's the fix") ||
     lower.includes("here is the fix") ||
-    lower.includes("full solution");
+    lower.includes("full solution") ||
+    lower.includes("solusi:") ||
+    lower.includes("ini perbaikannya");
 }
 
-function passesGuardrails(resp: HintResponse, intent: HintIntent): boolean {
+function matchesExpectedLanguage(hint: string, expectedLang: "id" | "en"): boolean {
+  const words = tokenizeWords(hint);
+  let idCount = 0;
+  let enCount = 0;
+  for (const w of words) {
+    if (ID_HINT_MARKERS.has(w)) idCount++;
+    if (EN_HINT_MARKERS.has(w)) enCount++;
+  }
+  if (expectedLang === "id" && enCount > idCount) return false;
+  if (expectedLang === "en" && idCount > enCount) return false;
+  return true;
+}
+
+export function passesGuardrails(
+  resp: HintResponse,
+  intent: HintIntent,
+  expectedLang: "id" | "en" = "en",
+): boolean {
+  if (!resp.hint.trim()) return false;
   if (countWords(resp.hint) > 60) return false;
   if (hasLongCodeBlock(resp.hint)) return false;
   if (hasForbiddenPhrases(resp.hint)) return false;
-  if (intent === "technical" && !resp.hint.toLowerCase().includes("line")) return false;
+  if (intent === "technical" && !/\b(line|baris)\b/i.test(resp.hint)) return false;
+  if (!matchesExpectedLanguage(resp.hint, expectedLang)) return false;
   return true;
+}
+
+// ---- Normalise raw Tauri response (Rust HintResponse uses Vec<String> for actions) ----
+
+function normaliseResponse(raw: unknown): HintResponse {
+  const r = raw as Record<string, unknown>;
+  return {
+    intent:     (r.intent    as HintIntent) ?? "fallback",
+    read:       (r.read      as string)     ?? "",
+    hint:       (r.hint      as string)     ?? "",
+    line:       (r.line      as number | null) ?? null,
+    actions:    (r.actions   as Array<"focus" | "buddy">) ?? [],
+    switch_tab: (r.switch_tab as "calendar" | "tasks" | null) ?? null,
+  };
 }
 
 // ---- Hook ---------------------------------------------------------------
@@ -144,6 +272,10 @@ export function useHintEngine() {
     setState({ status: "loading", response: null, error: null });
 
     const intent = routeIntent(req.question);
+    const expectedLang: "id" | "en" =
+      req.persona?.lang === "id" || req.persona?.lang === "en"
+        ? req.persona.lang
+        : detectQuestionLang(req.question);
 
     // Demo / scripted mode — always return seed
     if (req.scripted) {
@@ -152,28 +284,51 @@ export function useHintEngine() {
       return;
     }
 
+    // Build task payload for Rust (only the fields it needs)
+    const taskPayload = req.task
+      ? {
+          course: req.task.course,
+          title:  req.task.title,
+          topic:  req.task.course,          // task has no separate topic field
+          due:    req.task.due_at ?? undefined,
+        }
+      : null;
+
     // Try Tauri llm_hint command (Hermes local)
     try {
       const { invoke } = await import("@tauri-apps/api/core");
-      const raw = await invoke<HintResponse>("llm_hint", {
-        question: req.question,
-        task: req.task,
-        persona: req.persona ?? null,
+
+      const rawFirst = await invoke<unknown>("llm_hint", {
+        question:        req.question,
+        task:            taskPayload,
+        screen:          req.screen ?? null,
+        persona:         req.persona ?? null,
+        dayOpenCount:    req.dayOpenCount  ?? 0,
+        dayDueTonight:   req.dayDueTonight ?? 0,
+        retryCount:      0,
       });
 
+      const first = normaliseResponse(rawFirst);
+
       // Guardrail pass 1
-      if (passesGuardrails(raw, intent)) {
-        setState({ status: "done", response: raw, error: null });
+      if (passesGuardrails(first, intent, expectedLang)) {
+        setState({ status: "done", response: first, error: null });
         return;
       }
 
       // Retry ×1
-      const retry = await invoke<HintResponse>("llm_hint", {
-        question: req.question,
-        task: req.task,
-        persona: req.persona ?? null,
+      const rawRetry = await invoke<unknown>("llm_hint", {
+        question:        req.question,
+        task:            taskPayload,
+        screen:          req.screen ?? null,
+        persona:         req.persona ?? null,
+        dayOpenCount:    req.dayOpenCount  ?? 0,
+        dayDueTonight:   req.dayDueTonight ?? 0,
+        retryCount:      1,
       });
-      if (passesGuardrails(retry, intent)) {
+
+      const retry = normaliseResponse(rawRetry);
+      if (passesGuardrails(retry, intent, expectedLang)) {
         setState({ status: "done", response: retry, error: null });
         return;
       }

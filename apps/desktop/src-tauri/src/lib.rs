@@ -1,5 +1,6 @@
 // Lumi Desktop — Tauri 2 main entry
 // Spec 01: Shell Overlay — window placement, setPanelSize, global shortcut, tray
+// Spec 10: AI Hint Engine — llm_hint command, hint_memory SQLite, clear_lumi_memory
 
 use tauri::{
     App, AppHandle, Manager, Runtime, WebviewWindow,
@@ -7,6 +8,8 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 // ── Demo / seeded-day state ──────────────────────────────────────────────────
 //
@@ -17,6 +20,8 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut}
 pub struct DemoConfig {
     /// ISO date string (YYYY-MM-DD) when --seeded-day is set, otherwise null.
     pub seeded_day: Option<String>,
+    /// True when --scripted CLI flag is passed (forces prototype seed answers).
+    pub scripted: bool,
 }
 
 fn parse_seeded_day() -> Option<String> {
@@ -34,6 +39,10 @@ fn parse_seeded_day() -> Option<String> {
         }
     }
     None
+}
+
+fn parse_scripted_flag() -> bool {
+    std::env::args().any(|arg| arg == "--scripted")
 }
 
 // ── Window panel state sizes (spec 01 + spec 11 + spec 18) ──────────────────
@@ -91,6 +100,453 @@ fn reposition_top_center<R: Runtime>(window: &WebviewWindow<R>, w: u32, h: u32) 
 
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
     }
+}
+
+// ── Spec 10: LLM config ──────────────────────────────────────────────────────
+
+/// llm.json file schema (host-owned, gitignored, lives in apps/hermes-skill/).
+/// Falls back to env vars LLM_BASE_URL / LLM_MODEL / LLM_API_KEY.
+#[derive(Debug, Deserialize, Default)]
+struct LlmConfig {
+    base_url: Option<String>,
+    model:    Option<String>,
+    api_key:  Option<String>,
+    /// If true, always return scripted seed answer (dev/demo override).
+    #[serde(default)]
+    scripted: bool,
+}
+
+fn load_llm_config(app: &AppHandle) -> LlmConfig {
+    // 1. Try app config dir (tauri resolves per-platform)
+    let mut cfg_path: Option<PathBuf> = None;
+    if let Ok(config_dir) = app.path().app_config_dir() {
+        let p = config_dir.join("llm.json");
+        if p.exists() { cfg_path = Some(p); }
+    }
+    // 2. Try hermes-skill folder next to binary (dev convenience)
+    if cfg_path.is_none() {
+        if let Ok(exe) = std::env::current_exe() {
+            // Walk up to workspace root (up to 5 levels)
+            let mut dir = exe.parent().map(|p| p.to_path_buf());
+            for _ in 0..6 {
+                if let Some(d) = &dir {
+                    let p = d.join("apps").join("hermes-skill").join("llm.json");
+                    if p.exists() { cfg_path = Some(p); break; }
+                    dir = d.parent().map(|p| p.to_path_buf());
+                }
+            }
+        }
+    }
+
+    let mut cfg = LlmConfig::default();
+    if let Some(path) = cfg_path {
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            cfg = serde_json::from_str(&raw).unwrap_or_default();
+        }
+    }
+
+    // Env vars & CLI flags override file (spec 10 §Config host-owned)
+    if let Ok(v) = std::env::var("LLM_BASE_URL") { cfg.base_url = Some(v); }
+    if let Ok(v) = std::env::var("LLM_MODEL")    { cfg.model    = Some(v); }
+    if let Ok(v) = std::env::var("LLM_API_KEY")  { cfg.api_key  = Some(v); }
+    if std::env::var("LLM_SCRIPTED").as_deref() == Ok("1") || parse_scripted_flag() {
+        cfg.scripted = true;
+    }
+
+    cfg
+}
+
+// ── Spec 10: request / response types ───────────────────────────────────────
+
+#[derive(Debug, Deserialize)]
+pub struct LlmHintTask {
+    pub course: Option<String>,
+    pub title:  Option<String>,
+    pub topic:  Option<String>,
+    pub due:    Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LlmHintPersona {
+    pub tags:  Vec<String>,
+    pub plans: Vec<String>,
+    pub lang:  String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LlmHintScreen {
+    pub source:    Option<String>,
+    pub file_name: Option<String>,
+    pub language:  Option<String>,
+    pub start_line: Option<u32>,
+    pub end_line:   Option<u32>,
+    pub text:       Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct HintResponse {
+    pub intent:     String,
+    pub read:       String,
+    pub hint:       String,
+    pub line:       Option<u32>,
+    pub actions:    Vec<String>,
+    pub switch_tab: Option<String>,
+}
+
+// ── Spec 10: seed answers (scripted / fallback) ───────────────────────────────
+
+fn seed_bfs() -> HintResponse {
+    HintResponse {
+        intent:     "technical".into(),
+        read:       "READING · CS204 · lab3.py · line 40".into(),
+        hint:       "You mark the node visited before enqueuing it — by the time it reaches the front, its neighbours are already skipped. Mark it on pop, line 40.".into(),
+        line:       Some(40),
+        actions:    vec!["focus".into(), "buddy".into()],
+        switch_tab: None,
+    }
+}
+
+fn seed_schedule() -> HintResponse {
+    HintResponse {
+        intent:     "schedule".into(),
+        read:       "READING · today".into(),
+        hint:       "You have CS204 lab 3 due at 23:59, plus Stats and Writing open. One tight deadline tonight.".into(),
+        line:       None,
+        actions:    vec!["focus".into()],
+        switch_tab: Some("calendar".into()),
+    }
+}
+
+fn seed_assignments() -> HintResponse {
+    HintResponse {
+        intent:     "assignments".into(),
+        read:       "READING · today".into(),
+        hint:       "Three things open: BFS lab 3 (due tonight), Stats problem set, and Writing 200 words. BFS is the urgent one.".into(),
+        line:       None,
+        actions:    vec!["focus".into()],
+        switch_tab: Some("tasks".into()),
+    }
+}
+
+fn seed_fallback() -> HintResponse {
+    HintResponse {
+        intent:     "fallback".into(),
+        read:       "READING · today".into(),
+        hint:       "I can see the day and the line you are on — ask me about your tasks or the code you're working on.".into(),
+        line:       None,
+        actions:    vec![],
+        switch_tab: None,
+    }
+}
+
+fn seed_for_request(question: &str, task: &Option<LlmHintTask>) -> HintResponse {
+    let q = question.to_lowercase();
+    if q.contains("schedule") || q.contains("calendar") || q.contains("today")
+        || q.contains("jadwal") || q.contains("kalender") || q.contains("hari ini")
+    {
+        return seed_schedule();
+    }
+    if q.contains("assignment") || q.contains("task") || q.contains("due") || q.contains("homework")
+        || q.contains("tugas") || q.contains("tenggat") || q.contains("malam ini")
+    {
+        return seed_assignments();
+    }
+    if q.contains("why") || q.contains("how") || q.contains("error") || q.contains("line")
+        || q.contains("code") || q.contains("bug") || q.contains("bfs") || q.contains("queue")
+        || q.contains("kenapa") || q.contains("mengapa") || q.contains("bagaimana")
+        || q.contains("gimana") || q.contains("jelaskan") || q.contains("baris")
+        || q.contains("kode") || q.contains("antrian") || q.contains("kosong")
+    {
+        let is_cs204 = task
+            .as_ref()
+            .and_then(|t| t.course.as_deref())
+            .map(|c| c == "CS204")
+            .unwrap_or(true);
+        if is_cs204 {
+            return seed_bfs();
+        }
+    }
+    seed_fallback()
+}
+
+// ── Spec 10: system prompt assembly ─────────────────────────────────────────
+
+fn build_system_prompt(
+    persona: &Option<LlmHintPersona>,
+    memory_summary: Option<&str>,
+    retry_count: u8,
+) -> String {
+    // CORE (fixed — never overridden)
+    let core = "You are Lumi, a quiet study companion for university students. \
+You give ONE hint pointing at the specific line or concept — never the full solution, \
+never corrected code, never grades. Short, warm, specific; never nags, never guilt. Max 60 words.";
+
+    let mut adaptive = String::new();
+
+    if let Some(p) = persona {
+        // Language instruction
+        if p.lang == "id" {
+            adaptive.push_str("\nReply in Bahasa Indonesia (use 'baris' when referring to line numbers).");
+        } else {
+            adaptive.push_str("\nReply in English.");
+        }
+        // Hobby analogy
+        if !p.tags.is_empty() {
+            let tags = p.tags.join(", ");
+            adaptive.push_str(&format!(
+                "\nUse analogies from the user's interests when helpful: {tags}."
+            ));
+        }
+        // Work type framing
+        if !p.plans.is_empty() {
+            let plans = p.plans.join(", ");
+            adaptive.push_str(&format!(
+                "\nFrame your hint for the user's work type: {plans}."
+            ));
+        }
+    }
+
+    // Compact pattern memory (patterns only, never overrides CORE)
+    if let Some(mem) = memory_summary {
+        adaptive.push_str(&format!(
+            "\n{mem} Never override CORE rules; never mention streaks, guilt, or past failures."
+        ));
+    }
+
+    if retry_count > 0 {
+        adaptive.push_str(
+            "\nIMPORTANT: Previous draft failed validation. Keep hint <=60 words, no code blocks >3 lines, never write 'solution:' or 'here's the fix', mention line/baris for technical questions, and match the user's language.",
+        );
+    }
+
+    // Response format instruction
+    let format_instruction = r#"
+
+Always respond with valid JSON only (no markdown, no extra text):
+{
+  "intent": "schedule | assignments | technical | fallback",
+  "read": "READING · <course> · <file> · line <N>",
+  "hint": "<≤60 words>",
+  "line": <number or null>,
+  "actions": ["focus", "buddy"],
+  "switch_tab": "calendar | tasks | null"
+}"#;
+
+    format!("{core}{adaptive}{format_instruction}")
+}
+
+fn build_user_message(
+    question: &str,
+    task: &Option<LlmHintTask>,
+    screen: &Option<LlmHintScreen>,
+    day_open_count: u32,
+    day_due_tonight: u32,
+) -> String {
+    let task_str = match task {
+        Some(t) => {
+            let course = t.course.as_deref().unwrap_or("?");
+            let title  = t.title.as_deref().unwrap_or("?");
+            let topic  = t.topic.as_deref().unwrap_or("");
+            let due    = t.due.as_deref().unwrap_or("");
+            format!("Task: {course} · {title} (topic: {topic}, due: {due})")
+        }
+        None => "Task: none".into(),
+    };
+
+    let screen_str = match screen {
+        Some(s) => {
+            let file = s.file_name.as_deref().unwrap_or("unknown");
+            let lang = s.language.as_deref().unwrap_or("");
+            let range = match (s.start_line, s.end_line) {
+                (Some(a), Some(b)) => format!("lines {a}–{b}"),
+                (Some(a), None)    => format!("line {a}"),
+                _                  => "unknown lines".into(),
+            };
+            let snippet = s.text.as_deref().unwrap_or("(no snippet)");
+            format!("Screen: {file} ({lang}) {range}\n{snippet}")
+        }
+        None => "Screen: not available".into(),
+    };
+
+    format!(
+        "Question: {question}\n{task_str}\n{screen_str}\nDay: {day_open_count} open, {day_due_tonight} due tonight"
+    )
+}
+
+// ── Spec 10: OpenAI-compatible chat completions call ─────────────────────────
+
+#[derive(Serialize)]
+struct ChatMessage {
+    role:    &'static str,
+    content: String,
+}
+
+#[derive(Serialize)]
+struct ChatRequest {
+    model:       String,
+    messages:    Vec<ChatMessage>,
+    max_tokens:  u32,
+    temperature: f32,
+}
+
+#[derive(Deserialize)]
+struct ChatChoice {
+    message: ChatChoiceMessage,
+}
+
+#[derive(Deserialize)]
+struct ChatChoiceMessage {
+    content: String,
+}
+
+#[derive(Deserialize)]
+struct ChatResponse {
+    choices: Vec<ChatChoice>,
+}
+
+async fn call_llm(
+    base_url: &str,
+    model: &str,
+    api_key: &str,
+    system: String,
+    user: String,
+) -> Result<String, String> {
+    let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
+
+    let req = ChatRequest {
+        model: model.to_string(),
+        messages: vec![
+            ChatMessage { role: "system", content: system },
+            ChatMessage { role: "user",   content: user   },
+        ],
+        max_tokens:  200,
+        temperature: 0.4,
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let mut builder = client.post(&url).json(&req);
+    if !api_key.is_empty() {
+        builder = builder.bearer_auth(api_key);
+    }
+
+    let resp = builder.send().await.map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        return Err(format!("LLM HTTP {status}: {body}"));
+    }
+
+    let chat: ChatResponse = resp.json().await.map_err(|e| e.to_string())?;
+    chat.choices
+        .into_iter()
+        .next()
+        .map(|c| c.message.content)
+        .ok_or_else(|| "empty choices".into())
+}
+
+fn parse_hint_response(raw: &str) -> Result<HintResponse, String> {
+    // Strip possible markdown code fences the model may add despite instruction
+    let trimmed = raw.trim();
+    let json_str = if trimmed.starts_with("```") {
+        trimmed
+            .lines()
+            .skip(1)
+            .take_while(|l| !l.starts_with("```"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        trimmed.to_string()
+    };
+    serde_json::from_str::<HintResponse>(&json_str).map_err(|e| e.to_string())
+}
+
+// ── Spec 10: hint_memory SQLite (migration 002, TTL 14 days, cap 50) ─────────
+
+/// Returns the app database path (same directory tauri-plugin-sql uses).
+fn db_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|d| d.join("lumi.db"))
+        .map_err(|e| e.to_string())
+}
+
+fn ensure_and_prune_hint_memory(conn: &rusqlite::Connection) -> Result<(), rusqlite::Error> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS hint_memory (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            intent      TEXT    NOT NULL,
+            latency_ms  INTEGER NOT NULL,
+            retry_count INTEGER NOT NULL DEFAULT 0,
+            created_at  INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+        );
+        DELETE FROM hint_memory
+        WHERE created_at < strftime('%s','now') - 14*86400;
+        DELETE FROM hint_memory WHERE id NOT IN (
+            SELECT id FROM hint_memory ORDER BY id DESC LIMIT 50
+        );"
+    )
+}
+
+/// Read compact non-PII pattern summary for adaptive prompt assembly.
+fn load_memory_summary(app: &AppHandle) -> Option<String> {
+    let path = db_path(app).ok()?;
+    let conn = rusqlite::Connection::open(&path).ok()?;
+    ensure_and_prune_hint_memory(&conn).ok()?;
+
+    let total: i64 = conn
+        .query_row("SELECT COUNT(*) FROM hint_memory", rusqlite::params![], |r| r.get(0))
+        .ok()?;
+    if total == 0 {
+        return None;
+    }
+
+    let top_intent: String = conn
+        .query_row(
+            "SELECT intent FROM hint_memory GROUP BY intent ORDER BY COUNT(*) DESC LIMIT 1",
+            rusqlite::params![],
+            |row| row.get(0),
+        )
+        .ok()?;
+
+    Some(format!(
+        "Pattern memory (last 14 days, {total} hints): most frequent topic is '{top_intent}'."
+    ))
+}
+
+/// Clear all rows from hint_memory (creates table first if missing).
+fn clear_hint_memory_db<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let path = db_path(app)?;
+    let conn = rusqlite::Connection::open(&path).map_err(|e| e.to_string())?;
+    ensure_and_prune_hint_memory(&conn).map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM hint_memory", rusqlite::params![])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Save a compact memory pattern. Fire-and-forget; failures are non-fatal.
+fn save_hint_memory(app: &AppHandle, intent: &str, latency_ms: u64, retry_count: u8) {
+    // We call sqlite directly with rusqlite — avoids async plugin for a one-line insert.
+    // If the table doesn't exist yet we create it here (migration 002).
+    let path = match db_path(app) {
+        Ok(p) => p,
+        Err(_) => return,
+    };
+    let intent_owned = intent.to_string();
+    let _ = std::thread::spawn(move || {
+        let intent = intent_owned;
+        if let Ok(conn) = rusqlite::Connection::open(&path) {
+            let _ = ensure_and_prune_hint_memory(&conn);
+            let _ = conn.execute(
+                "INSERT INTO hint_memory (intent, latency_ms, retry_count) VALUES (?1, ?2, ?3)",
+                rusqlite::params![intent, latency_ms as i64, retry_count as i32],
+            );
+        }
+    });
 }
 
 // ── Tauri commands ───────────────────────────────────────────────────────────
@@ -160,13 +616,86 @@ fn set_finish_setup_visible(app: AppHandle, visible: bool) -> Result<(), String>
     Ok(())
 }
 
+/// Spec 10: Clear Lumi memory — deletes all rows from hint_memory.
+/// Triggered by tray menu "Clear Lumi memory".
+#[tauri::command]
+fn clear_lumi_memory(app: AppHandle) -> Result<(), String> {
+    clear_hint_memory_db(&app)
+}
+
+/// Spec 10: llm_hint — main AI hint command.
+///
+/// Reads LLM config (llm.json / env), assembles the persona prompt,
+/// calls the OpenAI-compatible endpoint, parses & returns HintResponse.
+/// Returns Err on provider failure so the client can apply the intent-matched
+/// fallback chain (spec 10 §Fallback chain).
+/// Scripted mode (--scripted / LLM_SCRIPTED=1 / llm.json scripted:true)
+/// always returns the matching prototype seed without an LLM call.
+#[tauri::command]
+async fn llm_hint(
+    app: AppHandle,
+    question: String,
+    task: Option<LlmHintTask>,
+    screen: Option<LlmHintScreen>,
+    persona: Option<LlmHintPersona>,
+    day_open_count: Option<u32>,
+    day_due_tonight: Option<u32>,
+    retry_count: Option<u8>,
+) -> Result<HintResponse, String> {
+    let t0 = std::time::Instant::now();
+
+    let cfg = load_llm_config(&app);
+
+    // Scripted / demo mode → prototype seed immediately
+    if cfg.scripted {
+        return Ok(seed_for_request(&question, &task));
+    }
+
+    let base_url = match cfg.base_url {
+        Some(ref u) if !u.is_empty() => u.clone(),
+        _ => return Err("LLM base_url is not configured".into()),
+    };
+    let model   = cfg.model.as_deref().unwrap_or("qwen2.5:3b").to_string();
+    let api_key = cfg.api_key.as_deref().unwrap_or("").to_string();
+
+    let retries = retry_count.unwrap_or(0);
+    let memory_summary = load_memory_summary(&app);
+    let system = build_system_prompt(&persona, memory_summary.as_deref(), retries);
+    let user   = build_user_message(
+        &question,
+        &task,
+        &screen,
+        day_open_count.unwrap_or(0),
+        day_due_tonight.unwrap_or(0),
+    );
+
+    let raw = call_llm(&base_url, &model, &api_key, system, user)
+        .await
+        .map_err(|e| {
+            eprintln!("[llm_hint] LLM call failed: {e}");
+            e
+        })?;
+
+    let resp = parse_hint_response(&raw).map_err(|e| {
+        eprintln!("[llm_hint] parse failed: {e}\nraw: {raw}");
+        e
+    })?;
+
+    let latency_ms = t0.elapsed().as_millis() as u64;
+    save_hint_memory(&app, &resp.intent, latency_ms, retries);
+
+    Ok(resp)
+}
+
 // ── Tray icon setup ──────────────────────────────────────────────────────────
 
 fn setup_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
-    let open_item    = MenuItem::with_id(app, "open",         "Open",         true, None::<&str>)?;
-    let finish_item  = MenuItem::with_id(app, "finish_setup", "Finish setup", true, None::<&str>)?;
-    let sep          = PredefinedMenuItem::separator(app)?;
-    let quit_item    = MenuItem::with_id(app, "quit",         "Quit Lumi",    true, None::<&str>)?;
+    let open_item        = MenuItem::with_id(app, "open",              "Open",                  true, None::<&str>)?;
+    let finish_item      = MenuItem::with_id(app, "finish_setup",      "Finish setup",          true, None::<&str>)?;
+    let sep              = PredefinedMenuItem::separator(app)?;
+    let clear_mem_item   = MenuItem::with_id(app, "clear_lumi_memory", "Clear Lumi memory",     true, None::<&str>)?;
+    let sep2             = PredefinedMenuItem::separator(app)?;
+    let quit_item        = MenuItem::with_id(app, "quit",              "Quit Lumi",             true, None::<&str>)?;
 
     // Dev-only: Reset onboarding (only compiled in debug builds)
     #[cfg(debug_assertions)]
@@ -177,6 +706,8 @@ fn setup_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
         &open_item,
         &finish_item,
         &sep,
+        &clear_mem_item,
+        &sep2,
         &reset_item,
         &quit_item,
     ])?;
@@ -186,6 +717,8 @@ fn setup_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
         &open_item,
         &finish_item,
         &sep,
+        &clear_mem_item,
+        &sep2,
         &quit_item,
     ])?;
 
@@ -215,6 +748,13 @@ fn setup_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
             "finish_setup" => {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.emit("open-screen", "onboarding");
+                }
+            }
+            "clear_lumi_memory" => {
+                // Clear hint_memory table; notify front-end for toast
+                let _ = clear_hint_memory_db(app);
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.emit("lumi-memory-cleared", ());
                 }
             }
             "reset_onboarding" => {
@@ -255,7 +795,10 @@ fn setup_global_shortcut<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let demo_config = DemoConfig { seeded_day: parse_seeded_day() };
+    let demo_config = DemoConfig {
+        seeded_day: parse_seeded_day(),
+        scripted: parse_scripted_flag(),
+    };
 
     tauri::Builder::default()
         .manage(demo_config)
@@ -282,7 +825,14 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_panel_size, set_click_through, get_demo_config, set_finish_setup_visible])
+        .invoke_handler(tauri::generate_handler![
+            set_panel_size,
+            set_click_through,
+            get_demo_config,
+            set_finish_setup_visible,
+            llm_hint,
+            clear_lumi_memory,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
