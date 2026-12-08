@@ -1,0 +1,58 @@
+/* DemoRail — displayed inside the panel when demo mode is active */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.chip {
+  font: 700 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  color: var(--on-accent);
+  background: var(--accent-lamp);
+  border-radius: var(--radius-pill);
+  padding: 3px 8px;
+}
+
+.date {
+  font: 600 12px/1 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.time {
+  font: 600 11px/1 var(--font-mono);
+  color: var(--accent-lamp);
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+
+.text {
+  font: 400 12px/1.4 var(--font-sans);
+  color: var(--text-primary);
+}

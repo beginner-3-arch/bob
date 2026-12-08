@@ -1,0 +1,119 @@
+/* NotchBar — minimized (200×34) and compact (420×42) */
+/* Tokens: --notch-* from spec 11 */
+
+.notch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--notch-bg);
+  color: var(--notch-text);
+  border-radius: 0 0 16px 16px; /* square top, rounded bottom */
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+  /* smooth width transition */
+  transition: width var(--spring-expand), height var(--spring-expand);
+  position: relative;
+}
+
+/* Minimized: 200×34 — mascot + optional due dot */
+.minimized {
+  width: 200px;
+  height: 34px;
+  padding: 0 12px;
+  justify-content: center;
+}
+
+/* Compact: 420×42 — mascot + title/sub + optional action */
+.compact {
+  width: 420px;
+  height: 42px;
+  padding: 0 14px;
+  justify-content: flex-start;
+}
+
+/* Noise grain texture (spec 18) */
+.notch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.08;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+/* Mascot */
+.mascot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+/* Due dot (minimized — small amber dot) */
+.dueDot {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+}
+
+/* Compact content */
+.content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font: 600 12px/1 var(--font-sans);
+  color: var(--notch-text);
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+
+.dueDotInline {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  flex-shrink: 0;
+}
+
+.sub {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--notch-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+
+.action {
+  flex-shrink: 0;
+  background: var(--notch-ink);
+  color: var(--notch-text);
+  border: none;
+  border-radius: var(--radius-pill);
+  font: 600 11px/1 var(--font-sans);
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: background 100ms;
+}
+
+.action:hover {
+  background: var(--notch-cover);
+}

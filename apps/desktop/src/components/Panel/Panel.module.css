@@ -1,0 +1,156 @@
+/* Panel shell — 760×312 (spec 18) */
+/* Overlay window is 780×344; panel sits 16px from top */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 16px;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* Main panel card */
+.panel {
+  width: 760px;
+  height: 312px;
+  background: var(--bg-canvas);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg); /* square top (at notch), rounded bottom */
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  pointer-events: all;
+  position: relative;
+
+  /* Entrance animation */
+  animation: panelIn var(--spring-expand) forwards;
+}
+
+@keyframes panelIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Grain texture (spec 18) */
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.08;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 10;
+}
+
+/* Top bar — 56px (spec 18: title 14 SemiBold, sub 11 Regular) */
+.topBar {
+  height: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 12px;
+}
+
+.topBarLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.avatar {
+  flex-shrink: 0;
+  display: flex;
+}
+
+.topBarText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.topBarTitle {
+  font: 600 14px/1 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.topBarSub {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+/* Icon row (right side of top bar) */
+.iconRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.iconBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: background 100ms, color 100ms;
+}
+
+.iconBtn:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.iconClose:hover {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+}
+
+.iconGlyph {
+  line-height: 1;
+}
+
+/* Body — 194px (760 - 56 topBar - 38 bottomBar - 1 border = 221; we give 194 to match spec) */
+.body {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Bottom bar — 38px */
+.bottomBar {
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-help);
+  flex-shrink: 0;
+}
+
+.statusText {
+  font: 400 12px/1 var(--font-sans);
+  color: var(--text-muted);
+}

@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# Tauri
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# SQLite databases
+*.db
+*.sqlite
+
+# Environment files (host-owned)
+.env
+.env.local
+apps/desktop/.env
+apps/server/.env
+apps/hermes-skill/llm.json
+
+# macOS
+.DS_Store
+__MACOSX/
+
+# IDE
+.idea/
+
+# Logs
+*.log
+npm-debug.log*

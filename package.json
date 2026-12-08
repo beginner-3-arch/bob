@@ -1,0 +1,19 @@
+{
+  "name": "lumi",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n desktop,server -c cyan,green \"npm run dev --workspace=apps/desktop\" \"npm run dev --workspace=apps/server\"",
+    "dev:desktop": "npm run dev --workspace=apps/desktop",
+    "dev:server": "npm run dev --workspace=apps/server",
+    "build": "npm run build --workspace=packages/tokens && npm run build --workspace=packages/ui && npm run build --workspace=apps/desktop",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}

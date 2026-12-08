@@ -1,0 +1,98 @@
+/* Listening overlay — 420×120 */
+
+.listening {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 420px;
+  height: 120px;
+  background: var(--notch-bg);
+  border-radius: 0 0 16px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+}
+
+.stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+/* Mascot outer ring & pulse while listening */
+.mascotRing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(229, 169, 60, 0.55);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.mascot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50%       { transform: scale(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascotRing { animation: none; }
+}
+
+/* Waveform */
+.waveform {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+}
+
+.bar {
+  display: block;
+  width: 4px;
+  height: var(--bar-h, 10px);
+  border-radius: 999px;
+  background: var(--accent-amber);
+  animation: wave 0.8s ease-in-out infinite alternate;
+  animation-delay: var(--bar-delay, 0ms);
+}
+
+@keyframes wave {
+  0%   { transform: scaleY(0.45); }
+  100% { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar { animation: none; }
+}
+
+.labels {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.title {
+  font: 500 13px/1.2 var(--font-sans);
+  color: var(--notch-text);
+  letter-spacing: -0.01em;
+}
+
+.hint {
+  font: 400 11px/1.2 var(--font-sans);
+  color: var(--notch-muted);
+  letter-spacing: 0.01em;
+}

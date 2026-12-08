@@ -1,0 +1,199 @@
+/* AskScreen — Spec 03 · Ask (suggestion pills + context) */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---- Suggestions section ----------------------------------------- */
+.section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 16px 6px;
+  min-height: 0;
+  overflow: visible;
+}
+
+.sectionLabel {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.pills {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 400 13px/1 var(--font-sans);
+  cursor: pointer;
+  text-align: left;
+  transition: background 100ms, border-color 100ms;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.pill:hover {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+}
+
+.hint {
+  font: 400 11px/1.4 var(--font-sans);
+  color: var(--text-muted);
+  padding-top: 2px;
+}
+
+.shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+  font: 500 10px/1 var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.shortcutLabel {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+  margin-right: 8px;
+}
+
+/* ---- Context panel ----------------------------------------------- */
+.contextPanel {
+  margin: 0 16px 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.contextHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.contextTitle {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.contextNote {
+  font: 400 10px/1 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.contextRow {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.contextKey {
+  font: 600 11px/1 var(--font-sans);
+  color: var(--text-muted);
+  min-width: 44px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.contextValue {
+  font: 400 12px/1 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+.contextPrivacy {
+  font: 400 11px/1.3 var(--font-sans);
+  color: var(--text-muted);
+  padding-top: 2px;
+}
+
+/* ---- Ask bar ----------------------------------------------------- */
+.askBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 8px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.askInput {
+  flex: 1;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 400 13px/1 var(--font-sans);
+  padding: 0 14px;
+  outline: none;
+  transition: border-color 120ms;
+}
+
+.askInput::placeholder {
+  color: var(--text-muted);
+}
+
+.askInput:focus {
+  border-color: var(--border-strong);
+}
+
+.askSend {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 100ms, color 100ms;
+}
+
+.askSend:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.askSendActive {
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+}
