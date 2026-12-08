@@ -1,7 +1,14 @@
 /**
- * BuddyScreen — Spec 07 · Buddy (side door, only from a task)
+ * BuddyScreen — Spec 07 · Buddy (side door) + Spec 15 · Buddy edge states
  *
- * Entry: `Find a buddy` CTA on AnswerScreen (spec 05) passes the active task.
+ * State machine (Spec 15):
+ *   offer ──Book──▶ booked ──Open session──▶ session ──Wrap up──▶ outcome
+ *     │                └─Cancel booking──▶ cancel ──Keep──▶ booked
+ *     │                                      └─Cancel──▶ offer (rematch)
+ *     ├─Leave a question──▶ question-sent
+ *     ├─(no tasks)──▶ none
+ *     ├─(API kosong)──▶ no-match ──Widen search──▶ offer
+ *     └─outcome: Helpful/Okay ──▶ Done · Not for me ──▶ report ──Done──▶ report-sent
  *
  * Layout (matches frame 09-buddy.png):
  *   Header chip "BUDDY · SIDE DOOR"
@@ -10,20 +17,12 @@
  *   Two primary CTAs: "Book Thursday" | "Leave a question"
  *   Tone sentence  + Lumi note
  *   Footer attribution "for · <task title>"
- *
- * Ladder (F2 — slowest first):
- *   1. Async tonight  → async-compose → send → toast "Answered by 07:12"
- *   2. Scheduled Thu  → scheduled-booked → Thursday session (spec 08) or toast
- *   3. Instant        → only if ≥3 online; hidden otherwise (no message shown)
- *
- * Anonymity (spec 07): initials + course + hobby until both accept.
- * Guard (AC): component refuses to render without a task prop (no nav global).
  */
 
 import { useState, useRef, useEffect } from "react";
 import styles from "./BuddyScreen.module.css";
 import type { Task } from "../../lib/useTodayTasks";
-import { useBuddy, SEED_BUDDY } from "../../lib/useBuddy";
+import { useBuddy, SEED_BUDDY, type OutcomeChoice, type ReportReason } from "../../lib/useBuddy";
 
 // ── Sub-components ──────────────────────────────────────────────────────────
 
@@ -204,63 +203,301 @@ function AsyncCompose({ taskTitle, courseCode, posting, onSend, onBack }: AsyncC
   );
 }
 
-// ── Sent confirmation ───────────────────────────────────────────────────────
+// ── Spec 15: Question-sent (09c) ────────────────────────────────────────────
 
-function AsyncSent({ onClose }: { onClose: () => void }) {
+interface QuestionSentProps {
+  questionText: string | null;
+  onBack: () => void;
+}
+
+function QuestionSentView({ questionText, onBack }: QuestionSentProps) {
   return (
-    <div className={styles.confirmation}>
-      <span className={styles.confirmIcon} aria-hidden>✓</span>
-      <p className={styles.confirmTitle}>Question sent</p>
-      <p className={styles.confirmSub}>Answered by 07:12. You'll see it here tomorrow.</p>
-      <button className={styles.ctaGhost} onClick={onClose}>
-        Back to task
+    <div className={styles.edgeCard} data-testid="stage-question-sent">
+      <span className={styles.edgeChip}>LEFT FOR ANDI</span>
+      {questionText && (
+        <blockquote className={styles.edgeQuote}>"{questionText}"</blockquote>
+      )}
+      <p className={styles.edgeSub}>No read receipt, no hurry.</p>
+      <button className={styles.ctaGhost} onClick={onBack}>
+        Back to today
       </button>
     </div>
   );
 }
 
-// ── Scheduled booked confirmation ───────────────────────────────────────────
+// ── Spec 15: Booked (09b) ───────────────────────────────────────────────────
 
-interface ScheduledBookedProps {
+interface BookedViewProps {
+  firstName: string | null;
+  initials: string;
   taskCourse: string;
   taskTitle: string;
-  initials: string;
-  firstName: string | null;
-  onClose: () => void;
   onOpenSession: () => void;
+  onCancelBooking: () => void;
+  posting: boolean;
 }
 
-function ScheduledBooked({
+function BookedView({
+  firstName,
+  initials,
   taskCourse,
   taskTitle,
-  initials,
-  firstName,
-  onClose,
   onOpenSession,
-}: ScheduledBookedProps) {
+  onCancelBooking,
+  posting,
+}: BookedViewProps) {
   const title = firstName
     ? `Thursday 19:00 with ${firstName}`
     : "Thursday 19:00 · booked";
   const peerLine = firstName
     ? `${firstName} sees only your first name.`
-    : `Peer ${initials} · first name reveals after both accept.`;
+    : `Peer ${initials} · Added to your calendar. Andi sees only your first name.`;
 
   return (
-    <div className={styles.confirmation}>
-      <span className={styles.confirmIcon} aria-hidden>📅</span>
-      <p className={styles.confirmTitle}>{title}</p>
-      <p className={styles.confirmSub}>
-        45 min · cameras off · 3 people · {taskCourse} {taskTitle}
-      </p>
-      <p className={styles.confirmSub}>{peerLine}</p>
-      <div className={styles.asyncActions}>
-        <button className={styles.ctaGhost} onClick={onClose}>
-          Back to task
-        </button>
-        <button className={styles.ctaPrimary} onClick={onOpenSession}>
+    <div className={styles.edgeCard} data-testid="stage-booked">
+      <span className={styles.edgeChip}>BOOKED</span>
+      <p className={styles.edgeTitle}>{title}</p>
+      <p className={styles.edgeSub}>{peerLine}</p>
+      <p className={styles.edgeMeta}>{taskCourse} · {taskTitle}</p>
+      <div className={styles.edgeCtas}>
+        <button
+          className={styles.ctaPrimary}
+          onClick={onOpenSession}
+          disabled={posting}
+          data-testid="btn-open-session"
+        >
           Open session
         </button>
+        <button
+          className={styles.ctaDanger}
+          onClick={onCancelBooking}
+          disabled={posting}
+          data-testid="btn-cancel-booking"
+        >
+          Cancel booking ›
+        </button>
       </div>
+    </div>
+  );
+}
+
+// ── Spec 15: Cancel confirmation (29b) ─────────────────────────────────────
+
+interface CancelViewProps {
+  onKeep: () => void;
+  onConfirm: () => void;
+  posting: boolean;
+}
+
+function CancelView({ onKeep, onConfirm, posting }: CancelViewProps) {
+  return (
+    <div className={styles.edgeCard} data-testid="stage-cancel">
+      <span className={styles.edgeChip}>CANCEL THURSDAY?</span>
+      <p className={styles.edgeSub}>
+        He gets a plain note: can't make it. No reason is shown.
+      </p>
+      <div className={styles.edgeCtas}>
+        <button
+          className={styles.ctaPrimary}
+          onClick={onKeep}
+          disabled={posting}
+          data-testid="btn-keep-booking"
+        >
+          Keep booking
+        </button>
+        <button
+          className={styles.ctaDanger}
+          onClick={onConfirm}
+          disabled={posting}
+          data-testid="btn-confirm-cancel"
+        >
+          Cancel booking
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Spec 15: No-match (29) ──────────────────────────────────────────────────
+
+interface NoMatchViewProps {
+  taskCourse: string;
+  onWiden: () => void;
+  onClose: () => void;
+}
+
+function NoMatchView({ taskCourse, onWiden, onClose }: NoMatchViewProps) {
+  return (
+    <div className={styles.edgeCard} data-testid="stage-no-match">
+      <span className={styles.edgeChip}>NO MATCH YET</span>
+      <p className={styles.edgeSub}>
+        Nobody from {taskCourse} is free this week. Lumi keeps looking…
+      </p>
+      <div className={styles.edgeCtas}>
+        <button
+          className={styles.ctaPrimary}
+          onClick={onWiden}
+          data-testid="btn-widen-search"
+        >
+          Widen the search
+        </button>
+        <button className={styles.ctaGhost} onClick={onClose}>
+          Tell me later
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Spec 15: None / empty (09e) ─────────────────────────────────────────────
+
+interface NoneViewProps {
+  onClose: () => void;
+  onAddTask: () => void;
+}
+
+function NoneView({ onClose, onAddTask }: NoneViewProps) {
+  return (
+    <div className={styles.edgeCard} data-testid="stage-none">
+      <span className={styles.edgeChip}>THE SESSION</span>
+      <p className={styles.edgeSub}>
+        45 min · cameras off · 3 in · first names only
+      </p>
+      <p className={styles.edgeMeta}>Opens with a task. Add one to get a buddy match.</p>
+      <div className={styles.edgeCtas}>
+        <button className={styles.ctaPrimary} onClick={onAddTask} data-testid="btn-add-task">
+          Add a task
+        </button>
+        <button className={styles.ctaGhost} onClick={onClose}>
+          Back
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Spec 15: Outcome (10b) ──────────────────────────────────────────────────
+
+interface OutcomeViewProps {
+  onSelect: (choice: OutcomeChoice) => void;
+}
+
+function OutcomeView({ onSelect }: OutcomeViewProps) {
+  return (
+    <div className={styles.edgeCard} data-testid="stage-outcome">
+      <span className={styles.edgeChip}>WAS THIS A GOOD MATCH?</span>
+      <div className={styles.outcomeBtns}>
+        <button
+          className={styles.outcomeBtn}
+          onClick={() => onSelect("helpful")}
+          data-testid="btn-outcome-helpful"
+        >
+          Helpful
+        </button>
+        <button
+          className={styles.outcomeBtn}
+          onClick={() => onSelect("okay")}
+          data-testid="btn-outcome-okay"
+        >
+          Okay
+        </button>
+        <button
+          className={`${styles.outcomeBtn} ${styles.outcomeBtnDanger}`}
+          onClick={() => onSelect("not-for-me")}
+          data-testid="btn-outcome-not-for-me"
+        >
+          Not for me
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Spec 15: Report (10c) ───────────────────────────────────────────────────
+
+interface ReportViewProps {
+  onSubmit: (reason: ReportReason) => void;
+  onJustRematch: () => void;
+  posting: boolean;
+}
+
+const REPORT_REASONS: Array<{ value: ReportReason; label: string; testId: string }> = [
+  { value: "no-show", label: "No-show", testId: "btn-report-no-show" },
+  { value: "off-topic", label: "Off-topic", testId: "btn-report-off-topic" },
+  { value: "unkind", label: "Unkind", testId: "btn-report-unkind" },
+];
+
+function ReportView({ onSubmit, onJustRematch, posting }: ReportViewProps) {
+  const [selected, setSelected] = useState<ReportReason | null>(null);
+
+  return (
+    <div className={styles.edgeCard} data-testid="stage-report">
+      <span className={styles.edgeChip}>PICK THE CLOSEST ONE</span>
+      <div className={styles.reportBtns}>
+        {REPORT_REASONS.map((r) => {
+          const isSelected = selected === r.value;
+          return (
+            <button
+              key={r.value}
+              type="button"
+              className={`${styles.reportBtn} ${isSelected ? styles.reportBtnSelected : ""}`}
+              onClick={() => setSelected(r.value)}
+              disabled={posting}
+              aria-pressed={isSelected}
+              data-testid={r.testId}
+            >
+              {r.label}
+            </button>
+          );
+        })}
+      </div>
+      <div className={styles.edgeCtas}>
+        <button
+          type="button"
+          className={styles.ctaPrimary}
+          onClick={() => { if (selected) onSubmit(selected); }}
+          disabled={posting || !selected}
+          data-testid="btn-report-done"
+        >
+          Done
+        </button>
+        <button
+          type="button"
+          className={styles.ctaGhost}
+          onClick={onJustRematch}
+          disabled={posting}
+          data-testid="btn-just-rematch"
+        >
+          Just rematch me
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Spec 15: Report-sent / blocked (10d) ───────────────────────────────────
+
+interface ReportSentViewProps {
+  peerName: string | null;
+  onDone: () => void;
+}
+
+function ReportSentView({ peerName, onDone }: ReportSentViewProps) {
+  const name = peerName ?? "Andi";
+  return (
+    <div className={styles.edgeCard} data-testid="stage-report-sent">
+      <span className={styles.edgeChip}>{name.toUpperCase()} IS BLOCKED FOR YOU</span>
+      <div className={styles.reportSentPills}>
+        <span className={styles.pill}>Blocked</span>
+        <span className={styles.pill}>Reported</span>
+      </div>
+      <button
+        className={styles.ctaPrimary}
+        onClick={onDone}
+        data-testid="btn-report-sent-done"
+      >
+        Done
+      </button>
     </div>
   );
 }
@@ -276,6 +513,20 @@ export interface BuddyScreenProps {
   onClose: () => void;
   onOpenSession: (roomId?: string | null) => void;
   onAsyncQuestionSent?: (questionId: string) => void;
+  /** Spec 15: triggered when HuddleScreen "Wrap up" fires — sets step=outcome */
+  triggerOutcome?: boolean;
+  /** Spec 15: preserved match info across Buddy → Session → Buddy navigation */
+  initialMatchId?: string | null;
+  initialPeerName?: string | null;
+  onMatchChange?: (info: { matchId: string | null; peerName: string | null }) => void;
+  /** Spec 15: navigate to DoneScreen after outcome/report-sent Done */
+  onOutcomeDone?: () => void;
+  /** Spec 15: navigate to Today home screen from question-sent */
+  onBackToToday?: () => void;
+  /** Spec 15: clear outcome-pending flag on rematch */
+  onClearOutcomePending?: () => void;
+  /** Spec 13: navigate to task-new screen */
+  onAddTask?: () => void;
 }
 
 export default function BuddyScreen({
@@ -286,8 +537,35 @@ export default function BuddyScreen({
   onClose,
   onOpenSession,
   onAsyncQuestionSent,
+  triggerOutcome = false,
+  initialMatchId = null,
+  initialPeerName = null,
+  onMatchChange,
+  onOutcomeDone,
+  onBackToToday,
+  onClearOutcomePending,
+  onAddTask,
 }: BuddyScreenProps) {
-  const buddy = useBuddy({ task, anonId, hobbyTag, demo, onAsyncQuestionSent });
+  const buddy = useBuddy({
+    task,
+    anonId,
+    hobbyTag,
+    demo,
+    initialMatchId,
+    initialPeerName,
+    onMatchChange,
+    onOutcomeDone,
+    onAsyncQuestionSent,
+  });
+
+  // When Panel signals "wrap up happened" (session ended), move to outcome
+  useEffect(() => {
+    if (triggerOutcome && buddy.step !== "outcome" && buddy.step !== "report" && buddy.step !== "report-sent") {
+      buddy.wrapUpToOutcome();
+    }
+    // Only run when triggerOutcome toggles
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [triggerOutcome]);
 
   async function handleJoinInstant() {
     const res = await buddy.joinInstant();
@@ -313,43 +591,139 @@ export default function BuddyScreen({
     </div>
   ) : null;
 
-  // ── Guard: no task = no buddy ──────────────────────────────────────────
-  if (!task) {
+  // ── Guard: no task = none stage ────────────────────────────────────────
+  if (!task || buddy.step === "none") {
     return (
       <div className={styles.root}>
-        <div className={styles.guard}>
-          <p className={styles.guardText}>Buddy is only available from a task.</p>
-          <button className={styles.ctaGhost} onClick={onClose}>
-            Back
-          </button>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionChip}>BUDDY · SIDE DOOR</span>
         </div>
-      </div>
-    );
-  }
-
-  // ── Booked confirmation ────────────────────────────────────────────────
-  if (buddy.step === "scheduled-booked") {
-    const card = buddy.buddy ?? SEED_BUDDY;
-    return (
-      <div className={styles.root}>
-        <ScheduledBooked
-          taskCourse={task.course}
-          taskTitle={task.title}
-          initials={card.initials}
-          firstName={card.firstName}
+        <NoneView
           onClose={onClose}
-          onOpenSession={() => void handleOpenScheduledSession()}
+          onAddTask={onAddTask ?? onClose}
         />
         {toastEl}
       </div>
     );
   }
 
-  // ── Async sent ─────────────────────────────────────────────────────────
-  if (buddy.step === "async-sent") {
+  const card = buddy.buddy ?? SEED_BUDDY;
+
+  // ── Spec 15: booked (09b) ────────────────────────────────────────────
+  if (buddy.step === "booked" || buddy.step === "scheduled-booked") {
     return (
       <div className={styles.root}>
-        <AsyncSent onClose={onClose} />
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionChip}>BUDDY · SIDE DOOR</span>
+        </div>
+        <BookedView
+          firstName={card.firstName}
+          initials={card.initials}
+          taskCourse={task.course}
+          taskTitle={task.title}
+          onOpenSession={() => void handleOpenScheduledSession()}
+          onCancelBooking={buddy.startCancelBooking}
+          posting={buddy.posting}
+        />
+        {toastEl}
+      </div>
+    );
+  }
+
+  // ── Spec 15: cancel confirmation (29b) ───────────────────────────────
+  if (buddy.step === "cancel") {
+    return (
+      <div className={styles.root}>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionChip}>BUDDY · SIDE DOOR</span>
+        </div>
+        <CancelView
+          onKeep={buddy.keepBooking}
+          onConfirm={() => void buddy.confirmCancelBooking()}
+          posting={buddy.posting}
+        />
+        {toastEl}
+      </div>
+    );
+  }
+
+  // ── Spec 15: no-match (29) ───────────────────────────────────────────
+  if (buddy.step === "no-match") {
+    return (
+      <div className={styles.root}>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionChip}>BUDDY · SIDE DOOR</span>
+        </div>
+        <NoMatchView
+          taskCourse={task.course}
+          onWiden={buddy.widenSearch}
+          onClose={onClose}
+        />
+        {toastEl}
+      </div>
+    );
+  }
+
+  // ── Spec 15: question-sent (09c) ─────────────────────────────────────
+  if (buddy.step === "question-sent" || buddy.step === "async-sent") {
+    return (
+      <div className={styles.root}>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionChip}>BUDDY · SIDE DOOR</span>
+        </div>
+        <QuestionSentView
+          questionText={buddy.asyncQuestionText}
+          onBack={onBackToToday ?? onClose}
+        />
+        {toastEl}
+      </div>
+    );
+  }
+
+  // ── Spec 15: outcome (10b) ───────────────────────────────────────────
+  if (buddy.step === "outcome") {
+    return (
+      <div className={styles.root}>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionChip}>BUDDY · SIDE DOOR</span>
+        </div>
+        <OutcomeView onSelect={buddy.selectOutcome} />
+        {toastEl}
+      </div>
+    );
+  }
+
+  // ── Spec 15: report (10c) ────────────────────────────────────────────
+  if (buddy.step === "report") {
+    return (
+      <div className={styles.root}>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionChip}>BUDDY · SIDE DOOR</span>
+        </div>
+        <ReportView
+          onSubmit={(r) => void buddy.pickReportReason(r)}
+          onJustRematch={() => {
+            onClearOutcomePending?.();
+            void buddy.justRematch();
+          }}
+          posting={buddy.posting}
+        />
+        {toastEl}
+      </div>
+    );
+  }
+
+  // ── Spec 15: report-sent / blocked (10d) ────────────────────────────
+  if (buddy.step === "report-sent") {
+    return (
+      <div className={styles.root}>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionChip}>BUDDY · SIDE DOOR</span>
+        </div>
+        <ReportSentView
+          peerName={buddy.blockedPeerName}
+          onDone={onOutcomeDone ?? onClose}
+        />
         {toastEl}
       </div>
     );
@@ -374,9 +748,7 @@ export default function BuddyScreen({
     );
   }
 
-  // ── Ladder (default) ───────────────────────────────────────────────────
-  const card = buddy.buddy ?? SEED_BUDDY;
-
+  // ── Ladder (default offer view) ────────────────────────────────────────
   return (
     <div className={styles.root}>
       {/* Section header */}
@@ -393,7 +765,7 @@ export default function BuddyScreen({
         slot={card.slot}
         instantCount={buddy.ladder.instantCount}
         instantAvail={buddy.ladder.instantAvail}
-        onBook={buddy.bookThursday}
+        onBook={() => void buddy.bookThursday()}
         onAsync={buddy.startAsync}
         onJoinInstant={handleJoinInstant}
         taskTitle={task.title}

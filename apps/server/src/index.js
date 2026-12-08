@@ -33,6 +33,24 @@ app.use("*", cors({ origin: process.env.CORS_ORIGIN || "*" }));
 const INSTANT_WINDOW_MS = 30 * 60_000;
 const INSTANT_THRESHOLD = 3;
 
+// Spec 15: in-memory peer blocklist per reporter profile_id
+const blockedPeers = new Map(); // profile_id -> Set<peer_profile_id>
+
+function isPeerBlocked(profileId, peerProfileId) {
+  if (!profileId || !peerProfileId) return false;
+  return blockedPeers.get(profileId)?.has(peerProfileId) || blockedPeers.get(peerProfileId)?.has(profileId) || false;
+}
+
+function blockPeer(profileId, peerProfileId) {
+  if (!profileId || !peerProfileId) return;
+  let set = blockedPeers.get(profileId);
+  if (!set) {
+    set = new Set();
+    blockedPeers.set(profileId, set);
+  }
+  set.add(peerProfileId);
+}
+
 function getInstantCount(courseCode, topic) {
   const cutoff = Date.now() - INSTANT_WINDOW_MS;
   db.prepare("DELETE FROM instant_presence WHERE last_seen_ms < ?").run(cutoff);
@@ -182,23 +200,25 @@ app.post("/v1/match-requests", async (c) => {
     return c.json({ id, match_id: null, offers: [] }, 201);
   }
 
-  // Same course + same hobby first, then fallback to same course
-  let other = db
+  // Same course + same hobby first, then fallback to same course (excluding blocked peers)
+  const sameHobbyCandidates = db
     .prepare(`
       SELECT * FROM match_requests
       WHERE id != ? AND status = 'open' AND profile_id != ? AND course_code = ? AND hobby_tag = ?
-      ORDER BY created_at ASC LIMIT 1
+      ORDER BY created_at ASC
     `)
-    .get(id, profileId, courseCode, hobbyTag);
+    .all(id, profileId, courseCode, hobbyTag);
+  let other = sameHobbyCandidates.find((r) => !isPeerBlocked(profileId, r.profile_id));
 
   if (!other) {
-    other = db
+    const sameCourseCandidates = db
       .prepare(`
         SELECT * FROM match_requests
         WHERE id != ? AND status = 'open' AND profile_id != ? AND course_code = ?
-        ORDER BY created_at ASC LIMIT 1
+        ORDER BY created_at ASC
       `)
-      .get(id, profileId, courseCode);
+      .all(id, profileId, courseCode);
+    other = sameCourseCandidates.find((r) => !isPeerBlocked(profileId, r.profile_id));
   }
 
   if (other) {
@@ -326,10 +346,20 @@ app.post("/v1/matches/:id/decline", async (c) => {
 });
 
 app.post("/v1/matches/:id/report", async (c) => {
-  const match = db.prepare("SELECT id FROM matches WHERE id = ?").get(c.req.param("id"));
+  const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(c.req.param("id"));
   if (!match) return c.json({ error: "not found" }, 404);
+  const body = await c.req.json().catch(() => ({}));
+  const reporterId = body.profile_id ?? body.anon_id ?? null;
+  const reqA = db.prepare("SELECT profile_id FROM match_requests WHERE id = ?").get(match.request_id_a);
+  const reqB = db.prepare("SELECT profile_id FROM match_requests WHERE id = ?").get(match.request_id_b);
+
+  if (reporterId && reqA && reqB) {
+    const peerId = reqA.profile_id === reporterId ? reqB.profile_id : reqA.profile_id;
+    blockPeer(reporterId, peerId);
+  }
+
   db.prepare("UPDATE matches SET status = 'reported' WHERE id = ?").run(match.id);
-  return c.json({ ok: true });
+  return c.json({ ok: true, blocked: true, reason: body.reason ?? null });
 });
 
 // ── Async questions — POST /v1/questions ──────────────────────

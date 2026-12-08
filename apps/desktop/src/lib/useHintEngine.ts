@@ -169,10 +169,13 @@ export function routeIntent(question: string): HintIntent {
   return "fallback";
 }
 
-export function pickSeed(intent: HintIntent, task: Task | null): HintResponse {
+export function pickSeed(intent: HintIntent, task: Task | null, question = ""): HintResponse {
   if (intent === "schedule") return SEED_SCHEDULE;
   if (intent === "assignments") return SEED_ASSIGNMENTS;
   if (intent === "technical" && (!task || task.course === "CS204")) return SEED_BFS;
+  if (!task && /\bbuddy\b/i.test(question)) {
+    return { ...SEED_FALLBACK, actions: ["buddy"] };
+  }
   return SEED_FALLBACK;
 }
 
@@ -279,7 +282,7 @@ export function useHintEngine() {
 
     // Demo / scripted mode — always return seed
     if (req.scripted) {
-      const seed = pickSeed(intent, req.task);
+      const seed = pickSeed(intent, req.task, req.question);
       setState({ status: "done", response: seed, error: null });
       return;
     }
@@ -334,10 +337,10 @@ export function useHintEngine() {
       }
 
       // Guardrail failed twice — seed fallback
-      setState({ status: "done", response: pickSeed(intent, req.task), error: null });
+      setState({ status: "done", response: pickSeed(intent, req.task, req.question), error: null });
     } catch {
       // Hermes unavailable — seed fallback
-      setState({ status: "done", response: pickSeed(intent, req.task), error: null });
+      setState({ status: "done", response: pickSeed(intent, req.task, req.question), error: null });
     }
   }, []);
 

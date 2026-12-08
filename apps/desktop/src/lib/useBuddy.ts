@@ -1,19 +1,20 @@
 /**
- * useBuddy — Spec 07 · Buddy side door
+ * useBuddy — Spec 07 · Buddy side door + Spec 15 · Buddy edge states
  *
- * Manages the three-rung ladder:
- *   1. async     — leave one question; answered by ~07:12 next morning
- *   2. scheduled — Thursday 19:00 huddle, 45 min, cameras off
- *   3. instant   — only shown when ≥3 people are on the same task right now
+ * State machine (Spec 15):
+ *   offer ──Book──▶ booked ──Open session──▶ session ──Wrap up──▶ outcome
+ *     │                └─Cancel booking──▶ cancel ──Keep──▶ booked
+ *     │                                      └─Cancel──▶ offer (rematch)
+ *     ├─Leave a question──▶ question-sent
+ *     ├─(no tasks)──▶ none
+ *     ├─(API kosong)──▶ no-match ──Widen search──▶ offer
+ *     └─outcome: Helpful/Okay ──▶ Done · Not for me ──▶ report ──Done──▶ report-sent
  *
  * Privacy gate (spec 07): only sends course_code, topic, hobby_tag, slot,
  * anon_id — never task text, code, grades, full name.
  *
  * Anonymity: buddy card shows initials + course + hobby until both sides
  * accept (server-side reveal → `name_a` / `name_b` populated).
- *
- * Demo seed: Andi · CS 2nd year · same course · badminton — always present
- * in demo mode; instant slot shows 3 online when demo is active.
  */
 
 import { useState, useCallback, useEffect, useRef } from "react";
@@ -42,12 +43,23 @@ export const SEED_BUDDY: BuddyCard = {
 
 // ── Ladder options ────────────────────────────────────────────────────────
 
-/** Which rung of the ladder the user is currently on */
+/** Spec 15: full stage set */
 export type BuddyStep =
-  | "ladder"            // initial view: all available options shown
-  | "async-compose"     // typing the async question
-  | "async-sent"        // question sent — toast "answered by 07:12"
-  | "scheduled-booked"; // Thursday confirmed
+  | "ladder"           // initial view: offer card (all options shown)
+  | "async-compose"    // typing the async question
+  | "async-sent"       // question sent — toast "answered by 07:12"
+  | "scheduled-booked" // legacy: same as "booked" — Thursday confirmed
+  | "booked"           // spec 15: booked stage (09b)
+  | "cancel"           // spec 15: cancel confirmation (29b)
+  | "question-sent"    // spec 15: left-for-andi (09c)
+  | "none"             // spec 15: no tasks (09e)
+  | "no-match"         // spec 15: no match yet (29)
+  | "outcome"          // spec 15: post-session rating (10b)
+  | "report"           // spec 15: pick report reason (10c)
+  | "report-sent";     // spec 15: andi blocked (10d)
+
+export type OutcomeChoice = "helpful" | "okay" | "not-for-me";
+export type ReportReason = "no-show" | "off-topic" | "unkind";
 
 export type MatchAcceptStatus =
   | "idle"
@@ -71,12 +83,16 @@ export interface BuddyState {
   buddy: BuddyCard;
   matchId: string | null;
   matchStatus: MatchAcceptStatus;
+  bookedRoomId: string | null;
   asyncQuestionId: string | null;
+  asyncQuestionText: string | null;  // spec 15: shown in question-sent stage
   answerToast: string | null;
   /** Error from server (non-fatal — ladder still shows) */
   serverError: string | null;
   /** While posting to server */
   posting: boolean;
+  /** spec 15: blocked peer first name (for report-sent) */
+  blockedPeerName: string | null;
 }
 
 // ── Hook ────────────────────────────────────────────────────────────────────
@@ -102,6 +118,12 @@ interface UseBuddyOptions {
   hobbyTag: string;
   /** Demo mode: forces seed data and sets instantCount=3 */
   demo?: boolean;
+  /** Preserved match info across Buddy → Session → Buddy navigation */
+  initialMatchId?: string | null;
+  initialPeerName?: string | null;
+  onMatchChange?: (info: { matchId: string | null; peerName: string | null }) => void;
+  /** Called when outcome Helpful/Okay finishes → navigate to Done */
+  onOutcomeDone?: () => void;
   /** Notify parent (Panel) so answer polling persists across screen changes */
   onAsyncQuestionSent?: (questionId: string) => void;
 }
@@ -111,23 +133,33 @@ export function useBuddy({
   anonId,
   hobbyTag,
   demo = false,
+  initialMatchId = null,
+  initialPeerName = null,
+  onMatchChange,
+  onOutcomeDone,
   onAsyncQuestionSent,
 }: UseBuddyOptions) {
   const [state, setState] = useState<BuddyState>(() => ({
-    step: "ladder",
+    step: task ? "ladder" : "none",
     ladder: {
       asyncAvail: true,
       scheduledAvail: true,
       instantAvail: demo,
       instantCount: demo ? 3 : 0,
     },
-    buddy: SEED_BUDDY,
-    matchId: null,
-    matchStatus: "idle",
+    buddy: {
+      ...SEED_BUDDY,
+      firstName: initialPeerName,
+    },
+    matchId: initialMatchId,
+    matchStatus: initialMatchId ? "accepted_self" : "idle",
+    bookedRoomId: null,
     asyncQuestionId: null,
+    asyncQuestionText: null,
     answerToast: null,
     serverError: null,
     posting: false,
+    blockedPeerName: null,
   }));
 
   const matchPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -163,6 +195,7 @@ export function useBuddy({
     if (!task) {
       setState((s) => ({
         ...s,
+        step: "none",
         ladder: { ...s.ladder, instantAvail: false, instantCount: 0 },
       }));
       return;
@@ -211,12 +244,14 @@ export function useBuddy({
         if (match.status === "live") {
           if (matchPollRef.current) clearInterval(matchPollRef.current);
           matchPollRef.current = null;
+          const revealedName = match.name_b ?? match.name_a ?? "Andi";
+          onMatchChange?.({ matchId, peerName: revealedName });
           setState((s) => ({
             ...s,
             matchStatus: "live",
             buddy: {
               ...s.buddy,
-              firstName: match.name_b ?? match.name_a ?? "Andi",
+              firstName: revealedName,
             },
           }));
         }
@@ -224,7 +259,29 @@ export function useBuddy({
         // Ignore transient poll errors
       }
     }, 800);
-  }, []);
+  }, [onMatchChange]);
+
+  // ── Create session room helper ───────────────────────────────────────────
+
+  const createRoomForMatch = useCallback(async (matchId: string | null): Promise<string | null> => {
+    if (!task) return null;
+    try {
+      const res = await fetch(`${SERVER_BASE}/v1/rooms`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          course_code: task.course,
+          topic: task.title,
+          match_id: matchId,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { id?: string };
+      return data.id ?? null;
+    } catch {
+      return null;
+    }
+  }, [task]);
 
   // ── Book Thursday ────────────────────────────────────────────────────────
 
@@ -248,44 +305,54 @@ export function useBuddy({
       if (!res.ok) {
         setState((s) => ({
           ...s,
-          step: "scheduled-booked",
+          step: "booked",
           matchStatus: "proposed",
+          bookedRoomId: null,
           posting: false,
+          serverError: "Could not reach the class server",
         }));
         return;
       }
 
       const data = (await res.json()) as { id: string; match_id: string | null };
+
       if (!data.match_id) {
+        // No match found yet — go to no-match stage
         setState((s) => ({
           ...s,
-          step: "scheduled-booked",
+          step: "no-match",
           matchId: null,
           matchStatus: "proposed",
+          bookedRoomId: null,
           posting: false,
           serverError: null,
         }));
         return;
       }
 
-      // Accept our side; server reveals firstName only when both sides accept ("live")
+      // Spec 15: Book Thursday → acceptMatch + createRoom, stop at booked stage
       const acceptRes = await fetch(`${SERVER_BASE}/v1/matches/${data.match_id}/accept`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ profile_id: anonId }),
       });
 
+      const roomId = await createRoomForMatch(data.match_id);
+
       if (acceptRes.ok) {
         const match = (await acceptRes.json()) as MatchRecord;
         const isLive = match.status === "live";
+        const revealedName = isLive ? (match.name_b ?? match.name_a ?? "Andi") : null;
+        onMatchChange?.({ matchId: data.match_id, peerName: revealedName });
         setState((s) => ({
           ...s,
-          step: "scheduled-booked",
+          step: "booked",
           matchId: data.match_id,
           matchStatus: isLive ? "live" : "accepted_self",
+          bookedRoomId: roomId,
           buddy: {
             ...s.buddy,
-            firstName: isLive ? (match.name_b ?? match.name_a ?? "Andi") : null,
+            firstName: revealedName,
           },
           posting: false,
           serverError: null,
@@ -294,46 +361,74 @@ export function useBuddy({
           startMatchPoll(data.match_id);
         }
       } else {
+        onMatchChange?.({ matchId: data.match_id, peerName: null });
         setState((s) => ({
           ...s,
-          step: "scheduled-booked",
+          step: "booked",
           matchId: data.match_id,
           matchStatus: "proposed",
+          bookedRoomId: roomId,
           posting: false,
         }));
       }
     } catch {
-      // Network unavailable — confirm locally, keep firstName hidden until mutual accept
+      // Network unavailable — confirm locally, keep firstName hidden
       setState((s) => ({
         ...s,
-        step: "scheduled-booked",
+        step: "booked",
         matchStatus: "proposed",
+        bookedRoomId: null,
         posting: false,
+        serverError: "Could not reach the class server",
       }));
     }
-  }, [task, anonId, hobbyTag, startMatchPoll]);
+  }, [task, anonId, hobbyTag, startMatchPoll, createRoomForMatch, onMatchChange]);
+
+  // ── Cancel booking (step 1: show cancel confirmation) ───────────────────
+
+  const startCancelBooking = useCallback(() => {
+    setState((s) => ({ ...s, step: "cancel" }));
+  }, []);
+
+  // ── Keep booking (cancel → booked) ──────────────────────────────────────
+
+  const keepBooking = useCallback(() => {
+    setState((s) => ({ ...s, step: "booked" }));
+  }, []);
+
+  // ── Confirm cancel (cancel → offer rematch) ──────────────────────────────
+
+  const confirmCancelBooking = useCallback(async () => {
+    setState((s) => ({ ...s, posting: true }));
+    if (state.matchId) {
+      try {
+        await fetch(`${SERVER_BASE}/v1/matches/${state.matchId}/decline`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ profile_id: anonId }),
+        });
+      } catch {
+        // offline — still reset locally
+      }
+    }
+    onMatchChange?.({ matchId: null, peerName: null });
+    setState((s) => ({
+      ...s,
+      step: "ladder",
+      matchId: null,
+      matchStatus: "idle",
+      bookedRoomId: null,
+      posting: false,
+      serverError: null,
+    }));
+  }, [state.matchId, anonId, onMatchChange]);
 
   // ── Open / create huddle room ────────────────────────────────────────────
 
   const createSessionRoom = useCallback(async (): Promise<string | null> => {
-    if (!task) return null;
-    try {
-      const res = await fetch(`${SERVER_BASE}/v1/rooms`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          course_code: task.course,
-          topic: task.title,
-          match_id: state.matchId,
-        }),
-      });
-      if (!res.ok) return null;
-      const data = (await res.json()) as { id?: string };
-      return data.id ?? null;
-    } catch {
-      return null;
-    }
-  }, [task, state.matchId]);
+    if (state.bookedRoomId) return state.bookedRoomId;
+    return createRoomForMatch(state.matchId);
+  }, [state.bookedRoomId, state.matchId, createRoomForMatch]);
 
   // ── Join instant room (only available when ≥3 online) ────────────────────
 
@@ -361,6 +456,92 @@ export function useBuddy({
     }
     return { ok: true, roomId };
   }, [task, state.ladder.instantAvail, anonId, hobbyTag, createSessionRoom]);
+
+  // ── Wrap up session → outcome ────────────────────────────────────────────
+
+  const wrapUpToOutcome = useCallback(() => {
+    setState((s) => ({ ...s, step: "outcome" }));
+  }, []);
+
+  // ── Select outcome (Helpful / Okay → done; Not for me → report) ─────────
+
+  const selectOutcome = useCallback((choice: OutcomeChoice) => {
+    if (choice === "not-for-me") {
+      setState((s) => ({ ...s, step: "report" }));
+    } else {
+      // Helpful or Okay — done, navigate to DoneScreen
+      onMatchChange?.({ matchId: null, peerName: null });
+      setState((s) => ({
+        ...s,
+        step: "ladder",
+        matchId: null,
+        matchStatus: "idle",
+        bookedRoomId: null,
+      }));
+      onOutcomeDone?.();
+    }
+  }, [onMatchChange, onOutcomeDone]);
+
+  // ── Pick report reason → report-sent ────────────────────────────────────
+
+  const pickReportReason = useCallback(async (reason: ReportReason) => {
+    setState((s) => ({ ...s, posting: true }));
+    const peerName = state.buddy.firstName || "Andi";
+
+    if (state.matchId) {
+      try {
+        await fetch(`${SERVER_BASE}/v1/matches/${state.matchId}/report`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ profile_id: anonId, reason }),
+        });
+      } catch {
+        // offline — still show report-sent locally
+      }
+    }
+
+    onMatchChange?.({ matchId: null, peerName: null });
+    setState((s) => ({
+      ...s,
+      step: "report-sent",
+      blockedPeerName: peerName,
+      matchId: null,
+      bookedRoomId: null,
+      posting: false,
+    }));
+  }, [state.matchId, state.buddy.firstName, anonId, onMatchChange]);
+
+  // ── Just rematch me (from report screen) ────────────────────────────────
+
+  const justRematch = useCallback(async () => {
+    setState((s) => ({ ...s, posting: true }));
+    if (state.matchId) {
+      try {
+        await fetch(`${SERVER_BASE}/v1/matches/${state.matchId}/decline`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ profile_id: anonId }),
+        });
+      } catch {
+        // offline
+      }
+    }
+    onMatchChange?.({ matchId: null, peerName: null });
+    setState((s) => ({
+      ...s,
+      step: "ladder",
+      matchId: null,
+      matchStatus: "idle",
+      bookedRoomId: null,
+      posting: false,
+    }));
+  }, [state.matchId, anonId, onMatchChange]);
+
+  // ── Widen search (no-match → back to offer) ──────────────────────────────
+
+  const widenSearch = useCallback(() => {
+    setState((s) => ({ ...s, step: "ladder" }));
+  }, []);
 
   // ── Send async question ──────────────────────────────────────────────────
 
@@ -411,8 +592,9 @@ export function useBuddy({
 
     setState((s) => ({
       ...s,
-      step: "async-sent",
+      step: "question-sent",
       asyncQuestionId: questionId,
+      asyncQuestionText: questionText.trim(),
       posting: false,
       serverError: null,
     }));
@@ -453,8 +635,16 @@ export function useBuddy({
   return {
     ...state,
     bookThursday,
+    startCancelBooking,
+    keepBooking,
+    confirmCancelBooking,
     createSessionRoom,
     joinInstant,
+    wrapUpToOutcome,
+    selectOutcome,
+    pickReportReason,
+    justRematch,
+    widenSearch,
     sendAsyncQuestion,
     startAsync,
     dismissToast,

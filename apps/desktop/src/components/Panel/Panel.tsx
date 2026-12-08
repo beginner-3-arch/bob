@@ -117,6 +117,13 @@ export default function Panel({
   const [pendingTab, setPendingTab] = useState<HomeTab | undefined>(undefined);
   /** Spec 08: room id created/opened from BuddyScreen → HuddleScreen */
   const [sessionRoomId, setSessionRoomId] = useState<string | null>(null);
+  /** Spec 15: when HuddleScreen "Wrap up" fires, signal BuddyScreen to show outcome */
+  const [buddyOutcomePending, setBuddyOutcomePending] = useState(false);
+  /** Spec 15: preserve matchId & revealed peerName across buddy → session → buddy */
+  const [buddyMatchContext, setBuddyMatchContext] = useState<{
+    matchId: string | null;
+    peerName: string | null;
+  }>({ matchId: null, peerName: null });
   /** Spec 07/08: track unanswered async questions across screen transitions */
   const [pendingQuestionIds, setPendingQuestionIds] = useState<string[]>([]);
   const [asyncToast, setAsyncToast] = useState<string | null>(null);
@@ -438,12 +445,31 @@ export default function Panel({
             anonId={anonId}
             hobbyTag={hobbyTag}
             demo={demo.active}
-            onClose={() => navigateTo("answer")}
+            initialMatchId={buddyMatchContext.matchId}
+            initialPeerName={buddyMatchContext.peerName}
+            onMatchChange={setBuddyMatchContext}
+            onClose={() => {
+              setBuddyOutcomePending(false);
+              navigateTo("answer");
+            }}
+            onOutcomeDone={() => {
+              setBuddyOutcomePending(false);
+              setBuddyMatchContext({ matchId: null, peerName: null });
+              navigateTo("done");
+            }}
+            onBackToToday={() => {
+              setBuddyOutcomePending(false);
+              navigateTo("home");
+            }}
+            onClearOutcomePending={() => setBuddyOutcomePending(false)}
             onOpenSession={(roomId) => {
               setSessionRoomId(roomId ?? null);
+              setBuddyOutcomePending(false);
               navigateTo("session");
             }}
             onAsyncQuestionSent={handleAsyncQuestionSent}
+            triggerOutcome={buddyOutcomePending}
+            onAddTask={handleAddTask}
           />
         );
       case "session":
@@ -452,8 +478,13 @@ export default function Panel({
             roomId={sessionRoomId}
             myName="Rina"
             onWrapUp={() => {
+              // Spec 15: Wrap up → outcome stage on BuddyScreen, not directly to done; task marked done
+              if (activeTask) {
+                todayTasks.markDone(activeTask.id);
+              }
               setSessionRoomId(null);
-              navigateTo("done");
+              setBuddyOutcomePending(true);
+              navigateTo("buddy");
             }}
             onClose={() => {
               setSessionRoomId(null);
