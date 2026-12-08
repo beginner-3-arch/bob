@@ -59,20 +59,27 @@ export default function Panel({
   /** Spec 04: tab to open on Home after an Ask suggestion lands */
   const [pendingTab, setPendingTab] = useState<HomeTab | undefined>(undefined);
 
+  const navigateTo = useCallback((nextScreen: PanelScreen) => {
+    if (nextScreen !== "home") {
+      setPendingTab(undefined);
+    }
+    onNavigate(nextScreen);
+  }, [onNavigate]);
+
   function handleAsk(question?: string) {
     setPendingQuestion(question);
-    onNavigate("ask");
+    navigateTo("ask");
   }
 
   const handleOpenTask = useCallback((task: import("../../lib/useTodayTasks").Task) => {
     setPendingTaskLabel(`${task.course} · ${task.title}`);
-    onNavigate("answer");
-  }, [onNavigate]);
+    navigateTo("answer");
+  }, [navigateTo]);
 
   function handleAskSubmit(question: string) {
     // TODO spec 05: route to Answer with question
     console.log("[ask]", question);
-    onNavigate("answer");
+    navigateTo("answer");
   }
 
   function handleSwitchTab(tab: HomeTab) {
@@ -148,7 +155,9 @@ export default function Panel({
                 aria-label={icon.label}
                 onClick={() => {
                   if (icon.id === "close") onClose();
-                  else if (icon.id !== "settings") onNavigate(icon.id as PanelScreen);
+                  else if (icon.label === "Calendar") handleSwitchTab("calendar");
+                  else if (icon.label === "Tasks") handleSwitchTab("tasks");
+                  else if (icon.id !== "settings") navigateTo(icon.id as PanelScreen);
                 }}
               >
                 <span className={styles.iconGlyph} aria-hidden>

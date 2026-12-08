@@ -250,11 +250,17 @@ function EventRow({ event }: { event: CalendarEvent }) {
 // ---- Calendar view -------------------------------------------------
 
 function CalendarView({ now }: { now: Date }) {
-  const days = getEventDays();
+  const days = getEventDays(now);
   const todayISO = toLocalISO(now);
   const [selectedDay, setSelectedDay] = useState<string>(todayISO);
 
-  const events = getEventsForDay(selectedDay);
+  useEffect(() => {
+    if (!days.includes(selectedDay)) {
+      setSelectedDay(todayISO);
+    }
+  }, [todayISO, days, selectedDay]);
+
+  const events = getEventsForDay(selectedDay, now);
 
   function formatDayLabel(iso: string): string {
     const d = new Date(iso + "T00:00:00");
@@ -369,9 +375,9 @@ function TasksView({ allTasks, now, doneCount, totalCount, onToggle, onOpen, onD
 // ---- Ask bar with suggestion pills ---------------------------------
 
 const HOME_SUGGESTIONS = [
-  "what's due tonight?",
+  "what's my schedule today?",
   "check my assignments",
-  "why is my queue empty?",
+  "what's due tonight?",
 ] as const;
 
 interface AskBarProps {

@@ -7,9 +7,9 @@ import type { PanelScreen } from "../../lib/shellState";
 type SwitchTab = "calendar" | "tasks" | null;
 
 const SUGGESTIONS: Array<{ label: string; switchTab: SwitchTab }> = [
-  { label: "what's due tonight?",        switchTab: null       },
+  { label: "what's my schedule today?",  switchTab: "calendar" },
   { label: "check my assignments",       switchTab: "tasks"    },
-  { label: "why is my queue empty?",     switchTab: null       },
+  { label: "what's due tonight?",        switchTab: null       },
 ];
 
 // ---- Ask bar (shared with HomeScreen, self-contained here) ---------
@@ -65,13 +65,24 @@ interface AskScreenProps {
   onNavigate?: (screen: PanelScreen) => void;
 }
 
+function resolveSwitchTab(q: string, explicit?: SwitchTab): SwitchTab {
+  if (explicit !== undefined) return explicit;
+  const normalized = q.trim().toLowerCase();
+  const matched = SUGGESTIONS.find((s) => s.label.toLowerCase() === normalized);
+  if (matched) return matched.switchTab;
+  if (normalized.includes("schedule") || normalized.includes("calendar")) return "calendar";
+  if (normalized.includes("assignment") || normalized.includes("tasks")) return "tasks";
+  return null;
+}
+
 export default function AskScreen({ initialQuestion = "", onSubmit, onSwitchTab }: AskScreenProps) {
   const [query, setQuery] = useState(initialQuestion);
 
   function handleSubmit(q: string, switchTab?: SwitchTab) {
     onSubmit(q);
-    if (switchTab && onSwitchTab) {
-      onSwitchTab(switchTab);
+    const targetTab = resolveSwitchTab(q, switchTab);
+    if (targetTab && onSwitchTab) {
+      onSwitchTab(targetTab);
     }
   }
 
