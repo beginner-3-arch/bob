@@ -1,0 +1,402 @@
+/* BuddyScreen — Spec 07 · Buddy side door */
+
+/* ---- Root ---------------------------------------------------------------- */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ---- Section header ------------------------------------------------------ */
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px 4px;
+  flex-shrink: 0;
+}
+
+.sectionChip {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-lamp-text);
+  background: color-mix(in srgb, var(--accent-lamp) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-lamp) 30%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+}
+
+/* ---- Card body (scrollable) ---------------------------------------------- */
+
+.cardBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: none;
+}
+
+.cardBody::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---- Identity row -------------------------------------------------------- */
+
+.identityRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+  font: 700 16px/1 var(--font-sans);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.identityInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.identityName {
+  font: 600 13px/1 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.identityMeta {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+.hobbyChip {
+  font: 500 11px/1 var(--font-sans);
+  color: var(--text-secondary);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* ---- Description --------------------------------------------------------- */
+
+.description {
+  font: 400 13px/1.5 var(--font-sans);
+  color: var(--text-secondary);
+  letter-spacing: -0.01em;
+}
+
+/* ---- Pill row ------------------------------------------------------------ */
+
+.pillRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pill {
+  font: 500 11px/1 var(--font-sans);
+  color: var(--text-muted);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+}
+
+.pillActive {
+  font: 600 11px/1 var(--font-sans);
+  color: var(--accent-lamp-text);
+  background: color-mix(in srgb, var(--accent-lamp) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-lamp) 32%, transparent);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: background 100ms;
+}
+
+.pillActive:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-lamp) 24%, transparent);
+}
+
+.pillActive:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---- CTA row ------------------------------------------------------------- */
+
+.ctaRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ctaPrimary {
+  flex: 1;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+  font: 700 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: opacity 100ms;
+  white-space: nowrap;
+}
+
+.ctaPrimary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.ctaPrimary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ctaSecondary {
+  flex: 1;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms;
+  white-space: nowrap;
+}
+
+.ctaSecondary:hover:not(:disabled) {
+  background: var(--bg-raised);
+}
+
+.ctaSecondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ctaGhost {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+  transition: color 100ms, background 100ms;
+  white-space: nowrap;
+}
+
+.ctaGhost:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+
+.ctaGhost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---- Tone sentence ------------------------------------------------------- */
+
+.tone {
+  font: 400 11px/1.4 var(--font-sans);
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
+/* ---- Lumi note ----------------------------------------------------------- */
+
+.lumiNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
+.lumiNoteAvatar {
+  flex-shrink: 0;
+  display: flex;
+  margin-top: 1px;
+}
+
+.lumiNoteText {
+  font: 400 12px/1.5 var(--font-sans);
+  color: var(--text-secondary);
+  letter-spacing: -0.01em;
+}
+
+/* ---- Attribution --------------------------------------------------------- */
+
+.attribution {
+  font: 400 10px/1 var(--font-sans);
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+/* ---- Async compose ------------------------------------------------------- */
+
+.asyncCompose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 16px 12px;
+  flex: 1;
+  overflow: hidden;
+}
+
+.asyncHeader {
+  display: flex;
+  align-items: center;
+}
+
+.asyncHint {
+  font: 400 12px/1.5 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+.asyncTextarea {
+  flex: 1;
+  resize: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font: 400 13px/1.5 var(--font-sans);
+  padding: 10px 12px;
+  outline: none;
+  transition: border-color 120ms;
+  font-family: var(--font-sans);
+}
+
+.asyncTextarea::placeholder {
+  color: var(--text-muted);
+}
+
+.asyncTextarea:focus {
+  border-color: var(--accent-lamp);
+}
+
+.asyncCharCount {
+  font: 400 10px/1 var(--font-sans);
+  color: var(--text-muted);
+  text-align: right;
+  margin-top: -4px;
+}
+
+.asyncActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---- Confirmation states ------------------------------------------------- */
+
+.confirmation {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex: 1;
+  padding: 16px 24px;
+  text-align: center;
+}
+
+.confirmIcon {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.confirmTitle {
+  font: 600 15px/1 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.confirmSub {
+  font: 400 12px/1.5 var(--font-sans);
+  color: var(--text-secondary);
+  max-width: 280px;
+}
+
+/* ---- Guard (no task) ----------------------------------------------------- */
+
+.guard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 1;
+  padding: 24px;
+  text-align: center;
+}
+
+.guardText {
+  font: 400 13px/1.5 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+/* ---- Toast banner -------------------------------------------------------- */
+
+.toast {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg-raised);
+  border: 1px solid color-mix(in srgb, var(--accent-lamp) 40%, transparent);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  z-index: 2;
+}
+
+.toastText {
+  font: 500 12px/1.3 var(--font-sans);
+  color: var(--accent-lamp-text);
+}
+
+.toastClose {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.toastClose:hover {
+  color: var(--text-primary);
+}

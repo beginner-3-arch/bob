@@ -10,6 +10,7 @@ import FocusScreen from "../Focus/FocusScreen";
 import AnswerScreen from "../Answer/AnswerScreen";
 import CheckinScreen from "../Checkin/CheckinScreen";
 import DoneScreen from "../Done/DoneScreen";
+import BuddyScreen from "../Buddy/BuddyScreen";
 import { saveDayRecord } from "../../lib/dayRecord";
 
 type HomeTab = "today" | "calendar" | "tasks";
@@ -39,13 +40,18 @@ interface PanelProps {
   todayTasks: TodayTasksResult;
   defaultFocusDuration: 25 | 50 | 75;
   focusTimer: FocusTimerController;
+  /** anon_id from profile — passed to BuddyScreen for server requests */
+  anonId: string;
+  /** first hobby tag from profile — used in match request */
+  hobbyTag: string;
 }
 
+// Buddy is intentionally excluded from global nav — spec 07 AC #1:
+// "Layar buddy tidak bisa diakses kecuali dari task/answer; tidak ada nav global ke buddy."
 const APP_ICONS: Array<{ id: PanelScreen | "settings" | "close"; label: string }> = [
   { id: "settings",   label: "Settings" },
   { id: "home",       label: "Calendar" },
   { id: "home",       label: "Tasks"    },
-  { id: "buddy",      label: "Buddy"    },
   { id: "ask",        label: "Screen"   },
   { id: "close",      label: "Close"    },
 ];
@@ -58,6 +64,8 @@ export default function Panel({
   todayTasks,
   defaultFocusDuration,
   focusTimer,
+  anonId,
+  hobbyTag,
 }: PanelProps) {
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
@@ -212,7 +220,17 @@ export default function Panel({
             onNoteChange={handleNoteChange}
           />
         );
-      case "buddy":     return <ScreenPlaceholder name="Buddy" />;
+      case "buddy":
+        return (
+          <BuddyScreen
+            task={activeTask}
+            anonId={anonId}
+            hobbyTag={hobbyTag}
+            demo={demo.active}
+            onClose={() => navigateTo("answer")}
+            onOpenSession={() => navigateTo("session")}
+          />
+        );
       case "session":   return <ScreenPlaceholder name="Session" />;
       case "onboarding":return <ScreenPlaceholder name="Onboarding" />;
     }
@@ -257,7 +275,6 @@ export default function Panel({
                    icon.label === "Settings"     ? "⚙"  :
                    icon.label === "Calendar"     ? "📅" :
                    icon.label === "Tasks"        ? "✓"  :
-                   icon.label === "Buddy"        ? "👤" :
                    icon.label === "Screen"       ? "⬜" : "?"}
                 </span>
               </button>

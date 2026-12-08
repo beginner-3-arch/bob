@@ -1,0 +1,434 @@
+/**
+ * useBuddy — Spec 07 · Buddy side door
+ *
+ * Manages the three-rung ladder:
+ *   1. async     — leave one question; answered by ~07:12 next morning
+ *   2. scheduled — Thursday 19:00 huddle, 45 min, cameras off
+ *   3. instant   — only shown when ≥3 people are on the same task right now
+ *
+ * Privacy gate (spec 07): only sends course_code, topic, hobby_tag, slot,
+ * anon_id — never task text, code, grades, full name.
+ *
+ * Anonymity: buddy card shows initials + course + hobby until both sides
+ * accept (server-side reveal → `name_a` / `name_b` populated).
+ *
+ * Demo seed: Andi · CS 2nd year · same course · badminton — always present
+ * in demo mode; instant slot shows 3 online when demo is active.
+ */
+
+import { useState, useCallback, useEffect, useRef } from "react";
+import type { Task } from "./useTodayTasks";
+
+// ---- Seed buddy (demo / no-network) ------------------------------------
+
+export interface BuddyCard {
+  initials: string;
+  year: string;
+  course: string;
+  hobby: string;
+  slot: string; // e.g. "Thursday 19:00"
+  /** First name — only populated after mutual accept (accepted_a && accepted_b) */
+  firstName: string | null;
+}
+
+export const SEED_BUDDY: BuddyCard = {
+  initials: "A",
+  year: "CS 2nd year",
+  course: "same course",
+  hobby: "badminton",
+  slot: "Thursday 19:00",
+  firstName: null,
+};
+
+// ── Ladder options ────────────────────────────────────────────────────────
+
+/** Which rung of the ladder the user is currently on */
+export type BuddyStep =
+  | "ladder"            // initial view: all available options shown
+  | "async-compose"     // typing the async question
+  | "async-sent"        // question sent — toast "answered by 07:12"
+  | "scheduled-booked"; // Thursday confirmed
+
+export type MatchAcceptStatus =
+  | "idle"
+  | "proposed"
+  | "accepted_self"
+  | "live";
+
+/** Rung availability for the current session */
+export interface BuddyLadder {
+  asyncAvail: true;              // always available (spec: "tawarkan paling lambat dulu")
+  scheduledAvail: true;          // always available
+  instantAvail: boolean;         // only if ≥3 on same task
+  instantCount: number;          // current online count (seed or polled)
+}
+
+// ── State ──────────────────────────────────────────────────────────────────
+
+export interface BuddyState {
+  step: BuddyStep;
+  ladder: BuddyLadder;
+  buddy: BuddyCard;
+  matchId: string | null;
+  matchStatus: MatchAcceptStatus;
+  asyncQuestionId: string | null;
+  answerToast: string | null;
+  /** Error from server (non-fatal — ladder still shows) */
+  serverError: string | null;
+  /** While posting to server */
+  posting: boolean;
+}
+
+// ── Hook ────────────────────────────────────────────────────────────────────
+
+const SERVER_BASE = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
+
+interface MatchRecord {
+  id: string;
+  status: string;
+  name_a?: string;
+  name_b?: string;
+}
+
+interface QuestionRecord {
+  id: string;
+  answer_text: string | null;
+}
+
+interface UseBuddyOptions {
+  task: Task | null;
+  anonId: string;
+  hobbyTag: string;
+  /** Demo mode: forces seed data and sets instantCount=3 */
+  demo?: boolean;
+}
+
+export function useBuddy({ task, anonId, hobbyTag, demo = false }: UseBuddyOptions) {
+  const [state, setState] = useState<BuddyState>(() => ({
+    step: "ladder",
+    ladder: {
+      asyncAvail: true,
+      scheduledAvail: true,
+      instantAvail: demo,
+      instantCount: demo ? 3 : 0,
+    },
+    buddy: SEED_BUDDY,
+    matchId: null,
+    matchStatus: "idle",
+    asyncQuestionId: null,
+    answerToast: null,
+    serverError: null,
+    posting: false,
+  }));
+
+  const matchPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const questionPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const demoToastRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearTimers = useCallback(() => {
+    if (matchPollRef.current) {
+      clearInterval(matchPollRef.current);
+      matchPollRef.current = null;
+    }
+    if (questionPollRef.current) {
+      clearInterval(questionPollRef.current);
+      questionPollRef.current = null;
+    }
+    if (demoToastRef.current) {
+      clearTimeout(demoToastRef.current);
+      demoToastRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearTimers, [clearTimers]);
+
+  // Sync instant availability with demo mode or server presence check
+  useEffect(() => {
+    if (demo) {
+      setState((s) => ({
+        ...s,
+        ladder: { ...s.ladder, instantAvail: true, instantCount: 3 },
+      }));
+      return;
+    }
+    if (!task) {
+      setState((s) => ({
+        ...s,
+        ladder: { ...s.ladder, instantAvail: false, instantCount: 0 },
+      }));
+      return;
+    }
+
+    let cancelled = false;
+    const url = `${SERVER_BASE}/v1/match-requests/instant?course_code=${encodeURIComponent(task.course)}&topic=${encodeURIComponent(task.title)}`;
+    fetch(url)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { count: number; available: boolean } | null) => {
+        if (cancelled || !data) return;
+        const avail = Boolean(data.available && data.count >= 3);
+        setState((s) => ({
+          ...s,
+          ladder: {
+            ...s.ladder,
+            instantAvail: avail,
+            instantCount: avail ? data.count : 0,
+          },
+        }));
+      })
+      .catch(() => {
+        // Offline / unreachable — keep instant hidden (<3), async+scheduled stay available
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [demo, task]);
+
+  // Poll match until mutual accept reveals firstName
+  const startMatchPoll = useCallback((matchId: string) => {
+    if (matchPollRef.current) clearInterval(matchPollRef.current);
+    let attempts = 0;
+    matchPollRef.current = setInterval(async () => {
+      attempts += 1;
+      if (attempts > 10) {
+        if (matchPollRef.current) clearInterval(matchPollRef.current);
+        matchPollRef.current = null;
+        return;
+      }
+      try {
+        const res = await fetch(`${SERVER_BASE}/v1/matches/${matchId}`);
+        if (!res.ok) return;
+        const match = (await res.json()) as MatchRecord;
+        if (match.status === "live") {
+          if (matchPollRef.current) clearInterval(matchPollRef.current);
+          matchPollRef.current = null;
+          setState((s) => ({
+            ...s,
+            matchStatus: "live",
+            buddy: {
+              ...s.buddy,
+              firstName: match.name_b ?? match.name_a ?? "Andi",
+            },
+          }));
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+    }, 800);
+  }, []);
+
+  // ── Book Thursday ────────────────────────────────────────────────────────
+
+  const bookThursday = useCallback(async () => {
+    if (!task) return;
+    setState((s) => ({ ...s, posting: true }));
+
+    try {
+      const res = await fetch(`${SERVER_BASE}/v1/match-requests`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          profile_id: anonId,
+          course_code: task.course,
+          topic: task.title,
+          hobby_tag: hobbyTag,
+          mode: "scheduled",
+        }),
+      });
+
+      if (!res.ok) {
+        setState((s) => ({
+          ...s,
+          step: "scheduled-booked",
+          matchStatus: "proposed",
+          posting: false,
+        }));
+        return;
+      }
+
+      const data = (await res.json()) as { id: string; match_id: string | null };
+      if (!data.match_id) {
+        setState((s) => ({
+          ...s,
+          step: "scheduled-booked",
+          matchId: null,
+          matchStatus: "proposed",
+          posting: false,
+          serverError: null,
+        }));
+        return;
+      }
+
+      // Accept our side; server reveals firstName only when both sides accept ("live")
+      const acceptRes = await fetch(`${SERVER_BASE}/v1/matches/${data.match_id}/accept`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ profile_id: anonId }),
+      });
+
+      if (acceptRes.ok) {
+        const match = (await acceptRes.json()) as MatchRecord;
+        const isLive = match.status === "live";
+        setState((s) => ({
+          ...s,
+          step: "scheduled-booked",
+          matchId: data.match_id,
+          matchStatus: isLive ? "live" : "accepted_self",
+          buddy: {
+            ...s.buddy,
+            firstName: isLive ? (match.name_b ?? match.name_a ?? "Andi") : null,
+          },
+          posting: false,
+          serverError: null,
+        }));
+        if (!isLive) {
+          startMatchPoll(data.match_id);
+        }
+      } else {
+        setState((s) => ({
+          ...s,
+          step: "scheduled-booked",
+          matchId: data.match_id,
+          matchStatus: "proposed",
+          posting: false,
+        }));
+      }
+    } catch {
+      // Network unavailable — confirm locally, keep firstName hidden until mutual accept
+      setState((s) => ({
+        ...s,
+        step: "scheduled-booked",
+        matchStatus: "proposed",
+        posting: false,
+      }));
+    }
+  }, [task, anonId, hobbyTag, startMatchPoll]);
+
+  // ── Join instant room (only available when ≥3 online) ────────────────────
+
+  const joinInstant = useCallback(async (): Promise<boolean> => {
+    if (!task || !state.ladder.instantAvail) return false;
+    setState((s) => ({ ...s, posting: true }));
+    try {
+      await fetch(`${SERVER_BASE}/v1/match-requests`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          profile_id: anonId,
+          course_code: task.course,
+          topic: task.title,
+          hobby_tag: hobbyTag,
+          mode: "instant",
+        }),
+      });
+    } catch {
+      // Demo / offline resilience: still allow opening instant room when seeded
+    } finally {
+      setState((s) => ({ ...s, posting: false }));
+    }
+    return true;
+  }, [task, state.ladder.instantAvail, anonId, hobbyTag]);
+
+  // ── Send async question ──────────────────────────────────────────────────
+
+  const pollQuestionAnswer = useCallback((questionId: string) => {
+    if (questionPollRef.current) clearInterval(questionPollRef.current);
+    let attempts = 0;
+    questionPollRef.current = setInterval(async () => {
+      attempts += 1;
+      if (attempts > 15) {
+        if (questionPollRef.current) clearInterval(questionPollRef.current);
+        questionPollRef.current = null;
+        return;
+      }
+      try {
+        const res = await fetch(`${SERVER_BASE}/v1/questions?profile_id=${encodeURIComponent(anonId)}`);
+        if (!res.ok) return;
+        const list = (await res.json()) as QuestionRecord[];
+        const found = list.find((q) => q.id === questionId);
+        if (found?.answer_text) {
+          if (questionPollRef.current) clearInterval(questionPollRef.current);
+          questionPollRef.current = null;
+          setState((s) => ({ ...s, answerToast: "Answered by 07:12" }));
+        }
+      } catch {
+        // Ignore transient poll error
+      }
+    }, 2000);
+  }, [anonId]);
+
+  const sendAsyncQuestion = useCallback(async (questionText: string) => {
+    if (!task || !questionText.trim()) return;
+    setState((s) => ({ ...s, posting: true, answerToast: null }));
+
+    let questionId: string | null = null;
+    try {
+      const res = await fetch(`${SERVER_BASE}/v1/questions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          profile_id: anonId,
+          course_code: task.course,
+          topic: task.title,
+          question_text: questionText.trim(),
+          match_id: state.matchId,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { id: string };
+        questionId = data.id;
+      }
+    } catch {
+      // Network unavailable — still confirm locally
+    }
+
+    setState((s) => ({
+      ...s,
+      step: "async-sent",
+      asyncQuestionId: questionId,
+      posting: false,
+      serverError: null,
+    }));
+
+    if (demo) {
+      if (demoToastRef.current) clearTimeout(demoToastRef.current);
+      demoToastRef.current = setTimeout(() => {
+        setState((s) => ({ ...s, answerToast: "Answered by 07:12" }));
+      }, 600);
+    } else if (questionId) {
+      pollQuestionAnswer(questionId);
+    }
+  }, [task, anonId, state.matchId, demo, pollQuestionAnswer]);
+
+  // ── Navigate to async compose ────────────────────────────────────────────
+
+  const startAsync = useCallback(() => {
+    setState((s) => ({ ...s, step: "async-compose" }));
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    setState((s) => ({ ...s, answerToast: null }));
+  }, []);
+
+  // ── Decline / cancel (F4: task stays, async still runs) ──────────────────
+
+  const reset = useCallback(() => {
+    clearTimers();
+    setState((s) => ({
+      ...s,
+      step: "ladder",
+      answerToast: null,
+      serverError: null,
+    }));
+  }, [clearTimers]);
+
+  return {
+    ...state,
+    bookThursday,
+    joinInstant,
+    sendAsyncQuestion,
+    startAsync,
+    dismissToast,
+    reset,
+  };
+}

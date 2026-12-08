@@ -148,6 +148,8 @@ export default function App() {
       todayTasks={todayTasks}
       defaultFocusDuration={profile.duration}
       focusTimer={focusTimer}
+      anonId={profile.anon_id}
+      hobbyTag={profile.tags[0] ?? ""}
     />
   );
 }

@@ -24,6 +24,83 @@ const matches        = new Map(); // id → match
 const questions      = new Map(); // id → question
 const huddleRooms    = new Map(); // id → room
 const presence       = new Map(); // roomId → Set<profileId>
+const instantOnline  = new Map(); // `${course_code}::${topic}` → Map<profileId, lastSeenMs>
+
+const INSTANT_WINDOW_MS = 30 * 60_000;
+const INSTANT_THRESHOLD = 3;
+
+function topicKey(courseCode, topic) {
+  return `${courseCode ?? ""}::${topic ?? ""}`;
+}
+
+function getInstantCount(courseCode, topic) {
+  const bucket = instantOnline.get(topicKey(courseCode, topic));
+  if (!bucket) return 0;
+  const cutoff = Date.now() - INSTANT_WINDOW_MS;
+  for (const [pid, ts] of bucket) {
+    if (ts < cutoff) bucket.delete(pid);
+  }
+  return bucket.size;
+}
+
+function touchInstantPresence(courseCode, topic, profileId) {
+  if (!profileId) return;
+  const key = topicKey(courseCode, topic);
+  let bucket = instantOnline.get(key);
+  if (!bucket) {
+    bucket = new Map();
+    instantOnline.set(key, bucket);
+  }
+  bucket.set(profileId, Date.now());
+}
+
+// ── Seed 30 anonymous students + Andi (spec 07/09) ────────────
+function seedDemoData() {
+  const hobbies = ["badminton", "coffee", "lo-fi", "running", "gaming"];
+  for (let i = 1; i <= 30; i++) {
+    const id = `seed-student-${i}`;
+    profiles.set(id, {
+      id,
+      course_code: "CS204",
+      hobby_tag: hobbies[(i - 1) % hobbies.length],
+      first_name: null,
+      availability_slot: "thursday-19:00",
+      created_at: new Date().toISOString(),
+    });
+  }
+
+  // Seed Andi — free Thursday 19:00, CS204 + badminton
+  profiles.set("andi-seed", {
+    id: "andi-seed",
+    course_code: "CS204",
+    hobby_tag: "badminton",
+    first_name: "Andi",
+    availability_slot: "thursday-19:00",
+    created_at: new Date().toISOString(),
+  });
+
+  ensureAndiOpenRequest();
+}
+
+function ensureAndiOpenRequest() {
+  const hasOpen = [...matchRequests.values()].some(
+    (r) => r.profile_id === "andi-seed" && r.status === "open"
+  );
+  if (hasOpen) return;
+  const id = `andi-req-${uuidv4().slice(0, 8)}`;
+  matchRequests.set(id, {
+    id,
+    profile_id: "andi-seed",
+    course_code: "CS204",
+    topic: "BFS lab 3",
+    hobby_tag: "badminton",
+    mode: "scheduled",
+    status: "open",
+    created_at: new Date().toISOString(),
+  });
+}
+
+seedDemoData();
 
 // ── Health ────────────────────────────────────────────────────
 app.get("/", (c) => c.json({ service: "lumi-server", status: "ok" }));
@@ -32,7 +109,11 @@ app.get("/health", (c) => c.json({ ok: true }));
 // ── Profiles — POST /v1/profiles ──────────────────────────────
 app.post("/v1/profiles", async (c) => {
   const body = await c.req.json();
-  const id = uuidv4();
+  const id = body.anon_id ?? uuidv4();
+  const existing = profiles.get(id);
+  if (existing) {
+    return c.json({ id: existing.id }, 200);
+  }
   const profile = {
     id,
     course_code: body.course_code ?? "",
@@ -53,24 +134,56 @@ app.get("/v1/profiles/:id", (c) => {
   return c.json(safe);
 });
 
+// ── Instant availability — GET /v1/match-requests/instant ─────
+app.get("/v1/match-requests/instant", (c) => {
+  const courseCode = c.req.query("course_code") ?? "";
+  const topic = c.req.query("topic") ?? "";
+  const count = getInstantCount(courseCode, topic);
+  return c.json({
+    count,
+    available: count >= INSTANT_THRESHOLD,
+  });
+});
+
 // ── Match requests — POST /v1/match-requests ──────────────────
 app.post("/v1/match-requests", async (c) => {
   const body = await c.req.json();
+  const profileId = body.profile_id ?? body.anon_id;
+  const mode = body.mode ?? "scheduled"; // scheduled | async | instant
+  const courseCode = body.course_code ?? "";
+  const topic = body.topic ?? "";
+  const hobbyTag = body.hobby_tag ?? "";
+
+  if (mode === "instant") {
+    touchInstantPresence(courseCode, topic, profileId);
+    const count = getInstantCount(courseCode, topic);
+    if (count < INSTANT_THRESHOLD) {
+      // Spec 09: <3 online -> empty offers, no error message
+      return c.json({ id: null, match_id: null, offers: [], instant_count: count }, 200);
+    }
+  }
+
   const id = uuidv4();
   const req = {
     id,
-    profile_id:  body.profile_id,
-    course_code: body.course_code,
-    topic:       body.topic ?? "",
-    hobby_tag:   body.hobby_tag ?? "",
-    mode:        body.mode ?? "scheduled", // scheduled | async | instant
+    profile_id:  profileId,
+    course_code: courseCode,
+    topic,
+    hobby_tag:   hobbyTag,
+    mode,
     status:      "open",
     created_at:  new Date().toISOString(),
   };
   matchRequests.set(id, req);
 
-  // Try to find a match immediately (simple algo: same course + same hobby)
-  for (const [otherId, other] of matchRequests) {
+  if (mode === "async") {
+    return c.json({ id, match_id: null, offers: [] }, 201);
+  }
+
+  // Try to find a match immediately: same course + same hobby first, then fallback to same course
+  let matchedEntry = null;
+  for (const entry of matchRequests) {
+    const [otherId, other] = entry;
     if (
       otherId !== id &&
       other.status === "open" &&
@@ -78,23 +191,46 @@ app.post("/v1/match-requests", async (c) => {
       other.course_code === req.course_code &&
       other.hobby_tag === req.hobby_tag
     ) {
-      const matchId = uuidv4();
-      const match = {
-        id: matchId,
-        request_id_a: id,
-        request_id_b: otherId,
-        slot: nextThursday19(),
-        status: "proposed",
-        created_at: new Date().toISOString(),
-      };
-      matches.set(matchId, match);
-      matchRequests.set(id, { ...req, status: "matched" });
-      matchRequests.set(otherId, { ...other, status: "matched" });
-      return c.json({ id, match_id: matchId }, 201);
+      matchedEntry = entry;
+      break;
+    }
+  }
+  if (!matchedEntry) {
+    for (const entry of matchRequests) {
+      const [otherId, other] = entry;
+      if (
+        otherId !== id &&
+        other.status === "open" &&
+        other.profile_id !== req.profile_id &&
+        other.course_code === req.course_code
+      ) {
+        matchedEntry = entry;
+        break;
+      }
     }
   }
 
-  return c.json({ id, match_id: null }, 201);
+  if (matchedEntry) {
+    const [otherId, other] = matchedEntry;
+    const matchId = uuidv4();
+    const match = {
+      id: matchId,
+      request_id_a: id,
+      request_id_b: otherId,
+      slot: mode === "instant" ? "now" : nextThursday19(),
+      status: "proposed",
+      created_at: new Date().toISOString(),
+    };
+    matches.set(matchId, match);
+    matchRequests.set(id, { ...req, status: "matched" });
+    matchRequests.set(otherId, { ...other, status: "matched" });
+    if (other.profile_id === "andi-seed") {
+      ensureAndiOpenRequest();
+    }
+    return c.json({ id, match_id: matchId, offers: [match] }, 201);
+  }
+
+  return c.json({ id, match_id: null, offers: [] }, 201);
 });
 
 // ── Matches — GET/POST /v1/matches ────────────────────────────
@@ -109,15 +245,22 @@ app.get("/v1/matches", (c) => {
   return c.json(all);
 });
 
+app.get("/v1/matches/:id", (c) => {
+  const match = matches.get(c.req.param("id"));
+  if (!match) return c.json({ error: "not found" }, 404);
+  return c.json(match);
+});
+
 app.post("/v1/matches/:id/accept", async (c) => {
   const match = matches.get(c.req.param("id"));
   if (!match) return c.json({ error: "not found" }, 404);
   const body = await c.req.json();
+  const profileId = body.profile_id ?? body.anon_id;
 
   const reqA = matchRequests.get(match.request_id_a);
   const reqB = matchRequests.get(match.request_id_b);
-  const isA = reqA?.profile_id === body.profile_id;
-  const isB = reqB?.profile_id === body.profile_id;
+  const isA = reqA?.profile_id === profileId;
+  const isB = reqB?.profile_id === profileId;
 
   if (!isA && !isB) return c.json({ error: "not a participant" }, 403);
 
@@ -129,7 +272,7 @@ app.post("/v1/matches/:id/accept", async (c) => {
 
   const updated = { ...match, status: newStatus };
 
-  // Reveal first names on mutual accept
+  // Reveal first names only on mutual accept
   if (newStatus === "live") {
     const profA = profiles.get(reqA?.profile_id);
     const profB = profiles.get(reqB?.profile_id);
@@ -138,6 +281,23 @@ app.post("/v1/matches/:id/accept", async (c) => {
   }
 
   matches.set(match.id, updated);
+
+  // Bot auto-accept for demo peer (Andi) after a short delay so single-side accept stays unrevealed
+  if (newStatus !== "live" && (reqB?.profile_id === "andi-seed" || reqA?.profile_id === "andi-seed")) {
+    setTimeout(() => {
+      const current = matches.get(match.id);
+      if (!current || (current.status !== "accepted_a" && current.status !== "accepted_b")) return;
+      const profA = profiles.get(reqA?.profile_id);
+      const profB = profiles.get(reqB?.profile_id);
+      matches.set(match.id, {
+        ...current,
+        status: "live",
+        name_a: profA?.first_name ?? "You",
+        name_b: profB?.first_name ?? "Andi",
+      });
+    }, 1000);
+  }
+
   return c.json(updated);
 });
 
