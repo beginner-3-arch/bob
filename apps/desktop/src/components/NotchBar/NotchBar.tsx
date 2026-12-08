@@ -15,6 +15,7 @@ interface NotchBarProps {
   onMouseLeave: () => void;
   onPointerDown: () => void;
   onPointerUp: () => void;
+  onPointerCancel?: () => void;
   onHoldStart: () => void;
   onHoldEnd: () => void;
 }
@@ -32,6 +33,7 @@ export default function NotchBar({
   onMouseLeave,
   onPointerDown,
   onPointerUp,
+  onPointerCancel,
   onHoldStart,
   onHoldEnd,
 }: NotchBarProps) {
@@ -42,18 +44,21 @@ export default function NotchBar({
       onMouseLeave={onMouseLeave}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
       role="button"
       aria-label="Lumi — hold to listen"
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.code === "Space") {
+        if (e.code === "Space" && !e.repeat) {
           e.preventDefault(); // prevent page scroll
+          e.stopPropagation(); // avoid double-triggering window listener
           onHoldStart();
         }
       }}
       onKeyUp={(e) => {
         if (e.code === "Space") {
           e.preventDefault();
+          e.stopPropagation();
           onHoldEnd();
         }
       }}

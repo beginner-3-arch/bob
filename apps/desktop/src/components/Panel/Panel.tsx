@@ -17,8 +17,6 @@ import { detectQuestionLang } from "../../lib/useHintEngine";
 
 const SERVER_BASE = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
 
-type HomeTab = "today" | "calendar" | "tasks";
-
 // Placeholder screen components — filled in by later specs
 function ScreenPlaceholder({ name }: { name: string }) {
   return (
@@ -36,10 +34,14 @@ function ScreenPlaceholder({ name }: { name: string }) {
   );
 }
 
+type HomeTab = "today" | "calendar" | "tasks";
+
 interface PanelProps {
   screen: PanelScreen;
   onClose: () => void;
   onNavigate: (screen: PanelScreen) => void;
+  /** Notify App of the active Home tab so the notch compact context can update */
+  onHomeTabChange?: (tab: HomeTab) => void;
   demo: DemoState;
   todayTasks: TodayTasksResult;
   defaultFocusDuration: 25 | 50 | 75;
@@ -67,6 +69,7 @@ export default function Panel({
   screen,
   onClose,
   onNavigate,
+  onHomeTabChange,
   demo,
   todayTasks,
   defaultFocusDuration,
@@ -173,6 +176,7 @@ export default function Panel({
 
   function handleSwitchTab(tab: HomeTab) {
     setPendingTab(tab);
+    onHomeTabChange?.(tab);
     onNavigate("home");
   }
 
@@ -217,6 +221,7 @@ export default function Panel({
             onAsk={handleAsk}
             onOpenTask={handleOpenTask}
             initialTab={pendingTab}
+            onTabChange={onHomeTabChange}
             todayTasks={todayTasks}
             frozenDate={demo.frozenDate}
           />

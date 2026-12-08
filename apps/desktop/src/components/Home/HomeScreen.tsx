@@ -452,13 +452,15 @@ interface HomeScreenProps {
   onOpenTask?: (task: Task) => void;
   /** Spec 04: allow external callers (Ask→answer) to force a tab */
   initialTab?: Tab;
+  /** Notify parent whenever active Home tab changes (including initial read) */
+  onTabChange?: (tab: Tab) => void;
   /** Shared task state from App so notch summary stays in sync */
   todayTasks?: TodayTasksResult;
   /** Frozen story clock when demo mode is active */
   frozenDate?: Date | null;
 }
 
-export default function HomeScreen({ onAsk, onOpenTask, initialTab, todayTasks, frozenDate = null }: HomeScreenProps) {
+export default function HomeScreen({ onAsk, onOpenTask, initialTab, onTabChange, todayTasks, frozenDate = null }: HomeScreenProps) {
   const [tab, setTab] = useState<Tab>(() => initialTab ?? readTab());
   const fallbackTodayTasks = useTodayTasks(frozenDate);
   const { tasks, allTasks, doneCount, totalCount, dueTonightCount, toggleDone, deferToTomorrow } =
@@ -472,6 +474,11 @@ export default function HomeScreen({ onAsk, onOpenTask, initialTab, todayTasks, 
       saveTab(initialTab);
     }
   }, [initialTab]);
+
+  // Keep parent (App notch context) in sync with active tab
+  useEffect(() => {
+    onTabChange?.(tab);
+  }, [tab, onTabChange]);
 
   function switchTab(t: Tab) {
     setTab(t);

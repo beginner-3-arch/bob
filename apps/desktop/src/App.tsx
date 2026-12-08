@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useState } from "react";
 import { useShell } from "./lib/useShell";
 import { useShortcuts } from "./lib/useShortcuts";
 import { useDemoMode } from "./lib/useDemoMode";
@@ -14,11 +14,20 @@ import type { PanelScreen } from "./lib/shellState";
 import type { Profile } from "./lib/useProfile";
 
 export default function App() {
-  const { state, send, openScreen, startHold, endHold } = useShell();
+  const { state, send, openScreen, startHold, endHold, cancelHold } = useShell();
   const demo = useDemoMode();
   const todayTasks = useTodayTasks(demo.frozenDate);
   const { tasks, activeTask, doneCount, totalCount, dueTonightCount } = todayTasks;
   const { profile, updateProfile, isOnboarded, setupPending } = useProfile();
+
+  // Track the last home tab seen in the panel — updated when Panel navigates
+  const [lastHomeTab, setLastHomeTab] = useState<"today" | "tasks" | "calendar">(() => {
+    try {
+      const saved = localStorage.getItem("lumi_active_tab");
+      if (saved === "tasks" || saved === "calendar") return saved;
+    } catch { /* ignore */ }
+    return "today";
+  });
 
   const handleFocusComplete = useCallback(() => {
     openScreen("checkin");
@@ -60,27 +69,137 @@ export default function App() {
     }
   }, [state, focusTimer.active, focusTimer.start, focusTimer.stop, profile.duration]);
 
-  // Build notch compact summary — spec 03: "X of Y · Z due 23:59"
+  // Build today's summary numbers (used by home and default context)
   const openCount = tasks.filter((t) => t.state !== "done").length;
-  const notchTitle = totalCount > 0
-    ? `${doneCount} of ${totalCount}`
-    : "Lumi · today";
-  const notchSub = dueTonightCount > 0
-    ? `${dueTonightCount} due 23:59`
-    : openCount > 0
-      ? `${openCount} open`
-      : "nothing due · hold to start";
 
+  // Spec 11: build compact context from lastScreen —————————————————————————
   // Spec 06: when idle and lastScreen was focus, show timer + pause/resume in notch
   const showFocusNotch =
     state.mode === "idle" &&
     state.lastScreen === "focus" &&
     focusTimer.active;
 
-  const focusNotchTitle = `${formatMMSS(focusTimer.remainingMs)} · ${focusTimer.paused ? "▶" : "❚❚"}`;
+  const focusNotchTitle = `Focus · ${formatMMSS(focusTimer.remainingMs)} left`;
   const focusNotchSub = activeTask
     ? `${activeTask.course} · ${activeTask.title}`
     : "deep work";
+
+  /**
+   * Returns the compact {title, sub, action?, dueDot?} for the given lastScreen.
+   * Matches spec 11 "Isi compact per konteks" table.
+   */
+  function buildNotchContext(screen: PanelScreen) {
+    const hasDueTonight = dueTonightCount > 0;
+    switch (screen) {
+      case "onboarding":
+      case "home": {
+        if (lastHomeTab === "tasks") {
+          return {
+            title: "Lumi · assignments",
+            sub: openCount > 0
+              ? `${openCount} open${hasDueTonight ? ` · ${dueTonightCount} due tonight` : ""}`
+              : "all done",
+            dueDot: hasDueTonight,
+          };
+        }
+        if (lastHomeTab === "calendar") {
+          const now = demo.frozenDate ?? new Date();
+          const dateLabel = now.toLocaleDateString(undefined, {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          });
+          return {
+            title: "Lumi · calendar",
+            sub: dateLabel,
+            dueDot: hasDueTonight,
+          };
+        }
+        // today (default)
+        const now = demo.frozenDate ?? new Date();
+        const dayLabel = now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+        return {
+          title: `Lumi · ${dayLabel}`,
+          sub: totalCount > 0
+            ? `${totalCount} things${hasDueTonight ? ` · ${dueTonightCount} due 23:59` : ""}`
+            : "nothing yet · hold to start",
+          dueDot: hasDueTonight,
+        };
+      }
+      case "ask":
+        return {
+          title: "Lumi · ask anything",
+          sub: "about the day, or what's on screen",
+          dueDot: hasDueTonight,
+        };
+      case "answer":
+        return {
+          title: "Lumi · screen",
+          sub: activeTask
+            ? `${activeTask.course} · ${activeTask.title}`
+            : "on-screen context",
+          dueDot: hasDueTonight,
+        };
+      case "focus":
+        return {
+          title: `Focus · ${formatMMSS(focusTimer.remainingMs)} left`,
+          sub: activeTask ? `${activeTask.course} · ${activeTask.title}` : "deep work",
+          action: {
+            label: focusTimer.paused ? "Resume" : "Pause",
+            onClick: focusTimer.togglePause,
+          },
+          dueDot: hasDueTonight,
+        };
+      case "buddy":
+        return {
+          title: "Andi · same course, same hobby",
+          sub: "Thursday 19:00 · 45 min",
+          action: {
+            label: "Book",
+            onClick: () => openScreen("session"),
+          },
+          dueDot: hasDueTonight,
+        };
+      case "session":
+        return {
+          title: "Thursday 19:00 · 3 in",
+          sub: activeTask ? activeTask.title : "study session",
+          dueDot: hasDueTonight,
+        };
+      case "done":
+        return {
+          title: `${doneCount} of ${totalCount} done`,
+          sub: openCount > 0 ? `${openCount} left for tomorrow` : "all wrapped up",
+          dueDot: hasDueTonight,
+        };
+      case "checkin":
+        return {
+          title: "Lumi · check-in",
+          sub: activeTask ? `${activeTask.course} · ${activeTask.title}` : "how did it go?",
+          dueDot: hasDueTonight,
+        };
+      default:
+        return {
+          title: "Lumi · today",
+          sub: "nothing yet · hold to start",
+          dueDot: hasDueTonight,
+        };
+    }
+  }
+
+  const notchContext = showFocusNotch
+    ? {
+        title: focusNotchTitle,
+        sub: focusNotchSub,
+        dueDot: dueTonightCount > 0,
+        action: {
+          label: focusTimer.paused ? "Resume" : "Pause",
+          onClick: focusTimer.togglePause,
+        },
+      }
+    : buildNotchContext(
+        state.mode === "idle" ? state.lastScreen : "home"
+      );
 
   // ---- Onboarding overlay (bypasses panel shell) -------------------------
   const showOnboarding =
@@ -111,21 +230,12 @@ export default function App() {
     return (
       <NotchBar
         mode={state.notch}
-        context={{
-          title: showFocusNotch ? focusNotchTitle : notchTitle,
-          sub: showFocusNotch ? focusNotchSub : notchSub,
-          dueDot: !showFocusNotch && dueTonightCount > 0,
-          action: showFocusNotch
-            ? {
-                label: focusTimer.paused ? "Resume" : "Pause",
-                onClick: focusTimer.togglePause,
-              }
-            : undefined,
-        }}
+        context={notchContext}
         onMouseEnter={() => send("MOUSE_ENTER")}
         onMouseLeave={() => send("MOUSE_LEAVE")}
         onPointerDown={startHold}
         onPointerUp={endHold}
+        onPointerCancel={cancelHold}
         onHoldStart={startHold}
         onHoldEnd={endHold}
       />
@@ -143,7 +253,10 @@ export default function App() {
     <Panel
       screen={state.screen}
       onClose={() => send("ESC")}
-      onNavigate={(screen: PanelScreen) => send({ type: "OPEN_SCREEN", screen })}
+      onNavigate={(screen: PanelScreen) => {
+        send({ type: "OPEN_SCREEN", screen });
+      }}
+      onHomeTabChange={setLastHomeTab}
       demo={demo}
       todayTasks={todayTasks}
       defaultFocusDuration={profile.duration}

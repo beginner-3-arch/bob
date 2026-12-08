@@ -42,7 +42,11 @@ export function useShell() {
 
   /** Call on pointerdown for hold-to-talk (hold Space or hold mascot) */
   const startHold = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      clearTimeout(holdTimerRef.current);
+    }
     holdTimerRef.current = setTimeout(() => {
+      holdTimerRef.current = null;
       dispatch("HOLD_START");
     }, 150); // 150 ms threshold distinguishes hold from click
   }, []);
@@ -60,5 +64,12 @@ export function useShell() {
     }
   }, []);
 
-  return { state, send, openScreen, startHold, endHold };
+  const cancelHold = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  }, []);
+
+  return { state, send, openScreen, startHold, endHold, cancelHold };
 }
