@@ -206,6 +206,30 @@ export default function App() {
           sub: "are you sure?",
           dueDot: hasDueTonight,
         };
+      case "task-new":
+        return {
+          title: "Lumi · new task",
+          sub: "one line is enough",
+          dueDot: hasDueTonight,
+        };
+      case "task-edit":
+        return {
+          title: "Lumi · edit task",
+          sub: "change it, then save",
+          dueDot: hasDueTonight,
+        };
+      case "calendar-connect":
+        return {
+          title: "Lumi · connect calendar",
+          sub: "read-only · class and exam times",
+          dueDot: hasDueTonight,
+        };
+      case "calendar-connected":
+        return {
+          title: "Lumi · calendar connected",
+          sub: "Google Calendar · read-only",
+          dueDot: hasDueTonight,
+        };
       default:
         return {
           title: "Lumi · today",

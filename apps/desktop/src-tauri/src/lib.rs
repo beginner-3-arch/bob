@@ -582,6 +582,116 @@ fn save_setting(app: AppHandle, key: String, value: String) -> Result<(), String
     Ok(())
 }
 
+// ── Spec 13: task SQLite (migration 004 weight) ──────────────────────────────
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DbTask {
+    pub id: String,
+    pub course: String,
+    pub title: String,
+    pub due_at: Option<String>,
+    pub state: String,
+    pub planned_day: String,
+    pub sort: i64,
+    pub weight: String,
+}
+
+fn ensure_task_table(conn: &rusqlite::Connection) -> Result<(), rusqlite::Error> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS task (
+            id          TEXT PRIMARY KEY,
+            course      TEXT NOT NULL,
+            title       TEXT NOT NULL,
+            due_at      TEXT,
+            state       TEXT NOT NULL DEFAULT 'open',
+            planned_day TEXT NOT NULL,
+            sort        INTEGER NOT NULL DEFAULT 0,
+            weight      TEXT NOT NULL DEFAULT 'medium'
+        );"
+    )?;
+    // Migration 004: add weight column if table existed from earlier migration
+    let has_weight: bool = conn
+        .prepare("PRAGMA table_info(task)")?
+        .query_map(rusqlite::params![], |row| row.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .any(|col| col == "weight");
+    if !has_weight {
+        conn.execute(
+            "ALTER TABLE task ADD COLUMN weight TEXT NOT NULL DEFAULT 'medium'",
+            rusqlite::params![],
+        )?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn load_tasks(app: AppHandle) -> Result<Vec<DbTask>, String> {
+    let path = db_path(&app)?;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let conn = rusqlite::Connection::open(&path).map_err(|e| e.to_string())?;
+    ensure_task_table(&conn).map_err(|e| e.to_string())?;
+    let mut stmt = conn
+        .prepare("SELECT id, course, title, due_at, state, planned_day, sort, weight FROM task ORDER BY sort ASC")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(rusqlite::params![], |row| {
+            Ok(DbTask {
+                id: row.get(0)?,
+                course: row.get(1)?,
+                title: row.get(2)?,
+                due_at: row.get(3)?,
+                state: row.get(4)?,
+                planned_day: row.get(5)?,
+                sort: row.get(6)?,
+                weight: row.get(7)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    let mut tasks = Vec::new();
+    for r in rows {
+        if let Ok(t) = r {
+            tasks.push(t);
+        }
+    }
+    Ok(tasks)
+}
+
+#[tauri::command]
+fn save_task(app: AppHandle, task: DbTask) -> Result<(), String> {
+    let path = db_path(&app)?;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let conn = rusqlite::Connection::open(&path).map_err(|e| e.to_string())?;
+    ensure_task_table(&conn).map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO task (id, course, title, due_at, state, planned_day, sort, weight)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(id) DO UPDATE SET
+           course      = excluded.course,
+           title       = excluded.title,
+           due_at      = excluded.due_at,
+           state       = excluded.state,
+           planned_day = excluded.planned_day,
+           sort        = excluded.sort,
+           weight      = excluded.weight",
+        rusqlite::params![
+            task.id,
+            task.course,
+            task.title,
+            task.due_at,
+            task.state,
+            task.planned_day,
+            task.sort,
+            task.weight,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 fn clear_all_data(app: AppHandle) -> Result<(), String> {
     let path = db_path(&app)?;
@@ -931,6 +1041,8 @@ pub fn run() {
             clear_lumi_memory,
             load_settings,
             save_setting,
+            load_tasks,
+            save_task,
             clear_all_data,
         ])
         .run(tauri::generate_context!())

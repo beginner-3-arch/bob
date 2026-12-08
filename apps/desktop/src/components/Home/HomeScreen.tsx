@@ -70,10 +70,12 @@ interface TaskRowProps {
   onToggle: (id: string) => void;
   onOpen: (task: Task) => void;
   onDefer?: (id: string) => void;
+  /** Spec 13: show Edit button when provided */
+  onEdit?: (task: Task) => void;
   showDay?: boolean;
 }
 
-function TaskRow({ task, now, onToggle, onOpen, onDefer, showDay }: TaskRowProps) {
+function TaskRow({ task, now, onToggle, onOpen, onDefer, onEdit, showDay }: TaskRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const due = formatDue(task, now);
   const tonight = isDueTonight(task, now);
@@ -125,44 +127,60 @@ function TaskRow({ task, now, onToggle, onOpen, onDefer, showDay }: TaskRowProps
       </div>
 
       {/* Task actions menu (Tasks tab only) */}
-      {onDefer && !done && (
+      {!done && (onDefer || onEdit) && (
         <div className={styles.taskActions}>
-          <button
-            className={styles.actionMenuBtn}
-            aria-label="Task actions"
-            onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); }}
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-              <circle cx="7" cy="3" r="1.2" fill="currentColor" />
-              <circle cx="7" cy="7" r="1.2" fill="currentColor" />
-              <circle cx="7" cy="11" r="1.2" fill="currentColor" />
-            </svg>
-          </button>
-          {menuOpen && (
-            <div className={styles.actionMenu} role="menu">
+          {onEdit && (
+            <button
+              className={styles.editBtn}
+              aria-label="Edit task"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit(task);
+              }}
+            >
+              Edit
+            </button>
+          )}
+          {onDefer && (
+            <>
               <button
-                className={styles.actionItem}
-                role="menuitem"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setMenuOpen(false);
-                  onOpen(task); // Start focus → navigates to focus screen (spec 06)
-                }}
+                className={styles.actionMenuBtn}
+                aria-label="Task actions"
+                onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); }}
               >
-                Start focus
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+                  <circle cx="7" cy="3" r="1.2" fill="currentColor" />
+                  <circle cx="7" cy="7" r="1.2" fill="currentColor" />
+                  <circle cx="7" cy="11" r="1.2" fill="currentColor" />
+                </svg>
               </button>
-              <button
-                className={styles.actionItem}
-                role="menuitem"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setMenuOpen(false);
-                  onDefer(task.id);
-                }}
-              >
-                Defer to tomorrow
-              </button>
-            </div>
+              {menuOpen && (
+                <div className={styles.actionMenu} role="menu">
+                  <button
+                    className={styles.actionItem}
+                    role="menuitem"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMenuOpen(false);
+                      onOpen(task);
+                    }}
+                  >
+                    Start focus
+                  </button>
+                  <button
+                    className={styles.actionItem}
+                    role="menuitem"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMenuOpen(false);
+                      onDefer(task.id);
+                    }}
+                  >
+                    Defer to tomorrow
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -249,7 +267,14 @@ function EventRow({ event }: { event: CalendarEvent }) {
 
 // ---- Calendar view -------------------------------------------------
 
-function CalendarView({ now }: { now: Date }) {
+interface CalendarViewProps {
+  now: Date;
+  connected: boolean;
+  onConnect: () => void;
+  onDisconnect: () => void;
+}
+
+function CalendarView({ now, connected, onConnect, onDisconnect }: CalendarViewProps) {
   const days = getEventDays(now);
   const todayISO = toLocalISO(now);
   const [selectedDay, setSelectedDay] = useState<string>(todayISO);
@@ -272,8 +297,32 @@ function CalendarView({ now }: { now: Date }) {
     return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   }
 
+  // ---- Not connected: empty state + CTA ----
+  if (!connected) {
+    const now2 = now;
+    const tueLabel = now2.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }).toUpperCase();
+    return (
+      <div className={styles.calendarEmpty}>
+        <div className={styles.calendarEmptyLabel}>{tueLabel} · NOTHING CONNECTED</div>
+        <p className={styles.calendarEmptyCopy}>No classes imported yet.</p>
+        <button type="button" className={styles.ctaBtn} onClick={onConnect}>
+          Connect calendar
+        </button>
+      </div>
+    );
+  }
+
+  // ---- Connected: badge + Disconnect + events ----
   return (
     <div className={styles.calendarView}>
+      {/* Connected badge */}
+      <div className={styles.calendarConnectedBar}>
+        <span className={styles.calendarBadge}>Google Calendar · read-only</span>
+        <button type="button" className={styles.disconnectSmallBtn} onClick={onDisconnect}>
+          Disconnect
+        </button>
+      </div>
+
       {/* Day selector */}
       <div className={styles.daySelector} role="tablist" aria-label="Select day">
         {days.map((day) => (
@@ -311,9 +360,13 @@ interface TasksViewProps {
   onToggle: (id: string) => void;
   onOpen: (task: Task) => void;
   onDefer: (id: string) => void;
+  /** Spec 13: open the new-task form */
+  onAddTask: () => void;
+  /** Spec 13: open the edit form for a task */
+  onEditTask: (task: Task) => void;
 }
 
-function TasksView({ allTasks, now, doneCount, totalCount, onToggle, onOpen, onDefer }: TasksViewProps) {
+function TasksView({ allTasks, now, doneCount, onToggle, onOpen, onDefer, onAddTask, onEditTask }: TasksViewProps) {
   const todayISO = toLocalISO(now);
 
   const openTasks = allTasks.filter(
@@ -325,16 +378,41 @@ function TasksView({ allTasks, now, doneCount, totalCount, onToggle, onOpen, onD
 
   return (
     <div className={styles.tasksView}>
+      {/* ASSIGNMENTS header with + Add task CTA */}
+      <div className={styles.sectionHeader}>
+        <span className={styles.sectionLabel}>ASSIGNMENTS</span>
+        <span className={styles.sectionDot} aria-hidden />
+        <span className={styles.sectionLabel}>
+          {openTasks.length === 0 ? "nothing yet" : `${openTasks.length} open`}
+        </span>
+        <div className={styles.headerSpacer} />
+        <button
+          type="button"
+          className={styles.addTaskBtn}
+          aria-label="Add task"
+          onClick={onAddTask}
+        >
+          + Add task
+        </button>
+      </div>
+
+      {/* OPEN section */}
       <div className={styles.sectionHeader}>
         <span className={styles.sectionLabel}>OPEN</span>
         <span className={styles.sectionDot} aria-hidden />
-        <span className={styles.sectionLabel}>{openTasks.length} tasks</span>
+        <span className={styles.sectionLabel}>{openTasks.length}</span>
       </div>
       <div className={styles.taskList}>
         {openTasks.length === 0 ? (
-          <p className={styles.emptyState}>All done! Nothing open.</p>
+          <div className={styles.emptyBlock}>
+            <p className={styles.emptyState}>No tasks yet</p>
+            <p className={styles.emptyHint}>Add one and Lumi plans your evening around it.</p>
+            <button type="button" className={styles.ctaBtn} onClick={onAddTask}>
+              Add your first task
+            </button>
+          </div>
         ) : (
-            openTasks.map((t) => (
+          openTasks.map((t) => (
             <TaskRow
               key={t.id}
               task={t}
@@ -342,30 +420,42 @@ function TasksView({ allTasks, now, doneCount, totalCount, onToggle, onOpen, onD
               onToggle={onToggle}
               onOpen={onOpen}
               onDefer={onDefer}
+              onEdit={onEditTask}
               showDay={t.planned_day !== todayISO}
             />
           ))
         )}
       </div>
 
-      {doneTodayTasks.length > 0 && (
+      {/* DONE section */}
+      <div className={`${styles.sectionHeader} ${styles.sectionHeaderMuted}`}>
+        <span className={styles.sectionLabel}>DONE</span>
+        <span className={styles.sectionDot} aria-hidden />
+        <span className={styles.sectionLabel}>{doneCount}</span>
+      </div>
+      {doneTodayTasks.length === 0 ? (
+        <p className={styles.emptyStateSmall}>Finished tasks show up here.</p>
+      ) : (
+        <div className={styles.taskList}>
+          {doneTodayTasks.map((t) => (
+            <TaskRow
+              key={t.id}
+              task={t}
+              now={now}
+              onToggle={onToggle}
+              onOpen={onOpen}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* THIS WEEK hint when no open tasks */}
+      {openTasks.length === 0 && doneTodayTasks.length === 0 && (
         <>
           <div className={`${styles.sectionHeader} ${styles.sectionHeaderMuted}`}>
-            <span className={styles.sectionLabel}>DONE TODAY</span>
-            <span className={styles.sectionDot} aria-hidden />
-            <span className={styles.sectionLabel}>{doneCount}/{totalCount}</span>
+            <span className={styles.sectionLabel}>THIS WEEK</span>
           </div>
-          <div className={styles.taskList}>
-            {doneTodayTasks.map((t) => (
-              <TaskRow
-                key={t.id}
-                task={t}
-                now={now}
-                onToggle={onToggle}
-                onOpen={onOpen}
-              />
-            ))}
-          </div>
+          <p className={styles.emptyStateSmall}>Your week fills in as you add tasks.</p>
         </>
       )}
     </div>
@@ -458,9 +548,31 @@ interface HomeScreenProps {
   todayTasks?: TodayTasksResult;
   /** Frozen story clock when demo mode is active */
   frozenDate?: Date | null;
+  /** Spec 13: open the new-task form */
+  onAddTask?: () => void;
+  /** Spec 13: open the edit form for a task */
+  onEditTask?: (task: Task) => void;
+  /** Spec 13: whether Google Calendar is connected */
+  calendarConnected?: boolean;
+  /** Spec 13: open the calendar connect screen */
+  onConnectCalendar?: () => void;
+  /** Spec 13: open the connected screen (or disconnect) */
+  onDisconnectCalendar?: () => void;
 }
 
-export default function HomeScreen({ onAsk, onOpenTask, initialTab, onTabChange, todayTasks, frozenDate = null }: HomeScreenProps) {
+export default function HomeScreen({
+  onAsk,
+  onOpenTask,
+  initialTab,
+  onTabChange,
+  todayTasks,
+  frozenDate = null,
+  onAddTask,
+  onEditTask,
+  calendarConnected = false,
+  onConnectCalendar,
+  onDisconnectCalendar,
+}: HomeScreenProps) {
   const [tab, setTab] = useState<Tab>(() => initialTab ?? readTab());
   const fallbackTodayTasks = useTodayTasks(frozenDate);
   const { tasks, allTasks, doneCount, totalCount, dueTonightCount, toggleDone, deferToTomorrow } =
@@ -527,7 +639,14 @@ export default function HomeScreen({ onAsk, onOpenTask, initialTab, onTabChange,
           </>
         )}
 
-        {tab === "calendar" && <CalendarView now={now} />}
+        {tab === "calendar" && (
+          <CalendarView
+            now={now}
+            connected={calendarConnected}
+            onConnect={onConnectCalendar ?? (() => {})}
+            onDisconnect={onDisconnectCalendar ?? (() => {})}
+          />
+        )}
 
         {tab === "tasks" && (
           <TasksView
@@ -538,6 +657,8 @@ export default function HomeScreen({ onAsk, onOpenTask, initialTab, onTabChange,
             onToggle={toggleDone}
             onOpen={handleOpenTask}
             onDefer={deferToTomorrow}
+            onAddTask={onAddTask ?? (() => {})}
+            onEditTask={onEditTask ?? (() => {})}
           />
         )}
       </div>

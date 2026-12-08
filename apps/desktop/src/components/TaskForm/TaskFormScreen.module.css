@@ -1,0 +1,191 @@
+/* TaskFormScreen — Spec 13 · Task form (new / edit) */
+/* Focus layout: no tab bar, no composer */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---- Header --------------------------------------------------------- */
+.header {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 10px 16px 6px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.headerTitle {
+  font: 700 12px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.headerSub {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+}
+
+/* ---- Scroll area ---------------------------------------------------- */
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 16px 4px;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scroll::-webkit-scrollbar { display: none; }
+
+/* ---- Field group ---------------------------------------------------- */
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fieldLabel {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* ---- Text input ----------------------------------------------------- */
+.textInput {
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 400 13px/1 var(--font-sans);
+  padding: 0 10px;
+  outline: none;
+  transition: border-color 120ms;
+}
+
+.textInput::placeholder {
+  color: var(--text-muted);
+}
+
+.textInput:focus {
+  border-color: var(--border-strong);
+}
+
+/* ---- Chip row ------------------------------------------------------- */
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 100ms, border-color 100ms, color 100ms;
+}
+
+.chip:hover {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.chipActive {
+  background: var(--accent-lamp);
+  border-color: var(--accent-lamp);
+  color: var(--on-accent);
+}
+
+.chipActive:hover {
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+}
+
+/* ---- Date picker ---------------------------------------------------- */
+.datePicker {
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 400 12px/1 var(--font-sans);
+  padding: 0 8px;
+  outline: none;
+  transition: border-color 120ms;
+  color-scheme: dark;
+}
+
+.datePicker:focus {
+  border-color: var(--border-strong);
+}
+
+.datePickerError {
+  border-color: var(--danger);
+}
+
+.errorMsg {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--danger, #e55);
+}
+
+/* ---- Actions -------------------------------------------------------- */
+.actions {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px 10px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cancelBtn {
+  flex: 1;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms, color 100ms;
+}
+
+.cancelBtn:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.saveBtn {
+  flex: 2;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font: 600 13px/1 var(--font-sans);
+  cursor: default;
+  transition: background 100ms, color 100ms;
+}
+
+.saveBtnActive {
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+  cursor: pointer;
+}
+
+.saveBtnActive:hover {
+  opacity: 0.9;
+}

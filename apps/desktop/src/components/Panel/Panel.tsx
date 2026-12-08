@@ -19,6 +19,8 @@ import ProfileEditScreen, { type ProfileEditValues } from "../Settings/ProfileEd
 import DeleteDataScreen from "../Settings/DeleteDataScreen";
 import { useSettings } from "../../lib/useSettings";
 import type { Profile } from "../../lib/useProfile";
+import TaskFormScreen from "../TaskForm/TaskFormScreen";
+import CalendarConnectScreen from "../CalendarConnect/CalendarConnectScreen";
 
 const SERVER_BASE = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
 
@@ -106,12 +108,28 @@ export default function Panel({
   const [pendingQuestionIds, setPendingQuestionIds] = useState<string[]>([]);
   const [asyncToast, setAsyncToast] = useState<string | null>(null);
   const [profileToast, setProfileToast] = useState<string | null>(null);
+  /** Spec 13: toast after task add/save */
+  const [taskToast, setTaskToast] = useState<string | null>(null);
+  /** Spec 13: toast after calendar connect/disconnect */
+  const [calendarToast, setCalendarToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (!profileToast) return;
     const t = setTimeout(() => setProfileToast(null), 2200);
     return () => clearTimeout(t);
   }, [profileToast]);
+
+  useEffect(() => {
+    if (!taskToast) return;
+    const t = setTimeout(() => setTaskToast(null), 2200);
+    return () => clearTimeout(t);
+  }, [taskToast]);
+
+  useEffect(() => {
+    if (!calendarToast) return;
+    const t = setTimeout(() => setCalendarToast(null), 2200);
+    return () => clearTimeout(t);
+  }, [calendarToast]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
@@ -234,6 +252,45 @@ export default function Panel({
     saveDayRecord(taskId, note, dateISO);
   }, [dateISO]);
 
+  // ---- Task form handlers (spec 13) ------------------------------------
+  const handleAddTask = useCallback(() => {
+    todayTasks.setEditingTask(null);
+    navigateTo("task-new");
+  }, [todayTasks, navigateTo]);
+
+  const handleEditTask = useCallback((task: Task) => {
+    todayTasks.setEditingTask(task);
+    navigateTo("task-edit");
+  }, [todayTasks, navigateTo]);
+
+  const handleSaveTask = useCallback((task: Task) => {
+    const isEdit = !!todayTasks.editingTask;
+    todayTasks.saveTask(task);
+    todayTasks.setEditingTask(null);
+    setTaskToast(isEdit ? "Task saved" : "Task added");
+    setPendingTab("tasks");
+    navigateTo("home");
+  }, [todayTasks, navigateTo]);
+
+  // ---- Calendar connect handlers (spec 13) -----------------------------
+  const handleCalendarConnect = useCallback(() => {
+    // CalendarConnectScreen calls this after mock-connecting a provider
+    saveSetting("calendar_connected", true);
+    setCalendarToast("Calendar connected");
+    navigateTo("calendar-connected");
+  }, [saveSetting, navigateTo]);
+
+  const handleCalendarDisconnect = useCallback(() => {
+    saveSetting("calendar_connected", false);
+    setCalendarToast("Calendar disconnected");
+    navigateTo("calendar-connect");
+  }, [saveSetting, navigateTo]);
+
+  const handleCalendarTabDisconnect = useCallback(() => {
+    saveSetting("calendar_connected", false);
+    setCalendarToast("Calendar disconnected");
+  }, [saveSetting]);
+
   function renderScreen() {
     switch (screen) {
       case "home":
@@ -246,6 +303,11 @@ export default function Panel({
             onTabChange={onHomeTabChange}
             todayTasks={todayTasks}
             frozenDate={demo.frozenDate}
+            onAddTask={handleAddTask}
+            onEditTask={handleEditTask}
+            calendarConnected={settings.calendar_connected}
+            onConnectCalendar={() => navigateTo("calendar-connect")}
+            onDisconnectCalendar={handleCalendarTabDisconnect}
           />
         );
       case "ask":
@@ -360,6 +422,7 @@ export default function Panel({
             onToggle={saveSetting}
             onOpenProfile={() => navigateTo("profile")}
             onOpenDelete={() => navigateTo("delete")}
+            onOpenCalendar={() => navigateTo(settings.calendar_connected ? "calendar-connected" : "calendar-connect")}
           />
         );
       case "profile":
@@ -385,6 +448,42 @@ export default function Panel({
           <DeleteDataScreen
             onKeep={() => navigateTo("settings")}
             onConfirmDelete={onDeleteAll}
+          />
+        );
+      case "task-new":
+        return (
+          <TaskFormScreen
+            task={null}
+            todayISO={dateISO}
+            onSave={handleSaveTask}
+            onCancel={() => { navigateTo("home"); setPendingTab("tasks"); }}
+          />
+        );
+      case "task-edit":
+        return (
+          <TaskFormScreen
+            task={todayTasks.editingTask}
+            todayISO={dateISO}
+            onSave={handleSaveTask}
+            onCancel={() => { todayTasks.setEditingTask(null); navigateTo("home"); setPendingTab("tasks"); }}
+          />
+        );
+      case "calendar-connect":
+        return (
+          <CalendarConnectScreen
+            connected={false}
+            onConnect={handleCalendarConnect}
+            onDisconnect={handleCalendarDisconnect}
+            onDone={() => navigateTo("home")}
+          />
+        );
+      case "calendar-connected":
+        return (
+          <CalendarConnectScreen
+            connected={true}
+            onConnect={handleCalendarConnect}
+            onDisconnect={handleCalendarDisconnect}
+            onDone={() => { navigateTo("home"); setPendingTab("calendar"); }}
           />
         );
       case "onboarding":
@@ -445,6 +544,16 @@ export default function Panel({
           {profileToast && (
             <div className={styles.profileToast} role="status" aria-live="polite">
               {profileToast}
+            </div>
+          )}
+          {taskToast && (
+            <div className={styles.profileToast} role="status" aria-live="polite">
+              {taskToast}
+            </div>
+          )}
+          {calendarToast && (
+            <div className={styles.profileToast} role="status" aria-live="polite">
+              {calendarToast}
             </div>
           )}
           {asyncToast && screen !== "buddy" && (

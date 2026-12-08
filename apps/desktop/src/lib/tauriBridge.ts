@@ -86,3 +86,39 @@ export async function clearAllDataInDb(): Promise<void> {
     console.warn("[tauri] clear_all_data failed:", e);
   }
 }
+
+export interface DbTaskRow {
+  id: string;
+  course: string;
+  title: string;
+  due_at: string | null;
+  state: string;
+  planned_day: string;
+  sort: number;
+  weight: string;
+}
+
+/**
+ * Load persisted tasks from SQLite (migration 004).
+ */
+export async function loadTasksFromDb(): Promise<DbTaskRow[] | null> {
+  if (!isTauri()) return null;
+  try {
+    return await invoke<DbTaskRow[]>("load_tasks");
+  } catch (e) {
+    console.warn("[tauri] load_tasks failed:", e);
+    return null;
+  }
+}
+
+/**
+ * Upsert a task row into SQLite (INSERT … ON CONFLICT id DO UPDATE).
+ */
+export async function saveTaskToDb(task: DbTaskRow): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke<void>("save_task", { task });
+  } catch (e) {
+    console.warn("[tauri] save_task failed:", e);
+  }
+}

@@ -21,16 +21,19 @@ export interface Settings {
   deadline_nudges: boolean;
   /** Profile — first name (stored in settings per spec; revealed only on mutual match) */
   first_name: string;
+  /** Spec 13 — calendar connected flag ("1"/"0") */
+  calendar_connected: boolean;
 }
 
 const STORAGE_KEY = "lumi_settings";
 
 function parseSettingsMap(parsed: Partial<Record<string, string>>): Settings {
   return {
-    read_screen:      parsed["read_screen"]      === "1",
-    quiet_focus:      parsed["quiet_focus"]      === "1",
-    deadline_nudges:  parsed["deadline_nudges"]  !== "0", // default ON
-    first_name:       parsed["first_name"]       ?? "",
+    read_screen:         parsed["read_screen"]         === "1",
+    quiet_focus:         parsed["quiet_focus"]         === "1",
+    deadline_nudges:     parsed["deadline_nudges"]     !== "0", // default ON
+    first_name:          parsed["first_name"]          ?? "",
+    calendar_connected:  parsed["calendar_connected"]  === "1",
   };
 }
 
@@ -42,19 +45,21 @@ function loadSettings(): Settings {
     }
   } catch { /* ignore */ }
   return {
-    read_screen:     false,
-    quiet_focus:     false,
-    deadline_nudges: true,  // spec: default on
-    first_name:      "",
+    read_screen:        false,
+    quiet_focus:        false,
+    deadline_nudges:    true,  // spec: default on
+    first_name:         "",
+    calendar_connected: false,
   };
 }
 
 function persistSettings(s: Settings) {
   const map: Record<string, string> = {
-    read_screen:     s.read_screen      ? "1" : "0",
-    quiet_focus:     s.quiet_focus      ? "1" : "0",
-    deadline_nudges: s.deadline_nudges  ? "1" : "0",
-    first_name:      s.first_name,
+    read_screen:        s.read_screen        ? "1" : "0",
+    quiet_focus:        s.quiet_focus        ? "1" : "0",
+    deadline_nudges:    s.deadline_nudges    ? "1" : "0",
+    first_name:         s.first_name,
+    calendar_connected: s.calendar_connected ? "1" : "0",
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
 }
@@ -69,10 +74,11 @@ export function useSettings() {
       if (cancelled || !dbMap || Object.keys(dbMap).length === 0) return;
       setSettingsState((prev) => {
         const merged = parseSettingsMap({
-          read_screen: prev.read_screen ? "1" : "0",
-          quiet_focus: prev.quiet_focus ? "1" : "0",
-          deadline_nudges: prev.deadline_nudges ? "1" : "0",
-          first_name: prev.first_name,
+          read_screen:        prev.read_screen        ? "1" : "0",
+          quiet_focus:        prev.quiet_focus        ? "1" : "0",
+          deadline_nudges:    prev.deadline_nudges    ? "1" : "0",
+          first_name:         prev.first_name,
+          calendar_connected: prev.calendar_connected ? "1" : "0",
           ...dbMap,
         });
         persistSettings(merged);

@@ -15,6 +15,8 @@ interface SettingsScreenProps {
   onToggle: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   onOpenProfile: () => void;
   onOpenDelete: () => void;
+  /** Spec 13: open calendar connect/connected screen */
+  onOpenCalendar?: () => void;
 }
 
 export default function SettingsScreen({
@@ -22,6 +24,7 @@ export default function SettingsScreen({
   onToggle,
   onOpenProfile,
   onOpenDelete,
+  onOpenCalendar,
 }: SettingsScreenProps) {
   return (
     <div className={styles.root}>
@@ -77,6 +80,24 @@ export default function SettingsScreen({
 
         {/* ── YOUR DATA ──────────────────────────────────────────── */}
         <div className={styles.sectionLabel}>Your Data</div>
+
+        <div className={styles.row}>
+          <div className={styles.rowText}>
+            <span className={styles.rowLabel}>Calendar</span>
+            <span className={styles.rowSub}>
+              {settings.calendar_connected ? "Google Calendar · read-only" : "not connected"}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={styles.rowAction}
+            onClick={onOpenCalendar}
+            aria-label="Calendar settings"
+          >
+            {settings.calendar_connected ? "Manage" : "Connect"}{" "}
+            <span className={styles.rowChevron}>›</span>
+          </button>
+        </div>
 
         <div className={styles.row}>
           <div className={styles.rowText}>

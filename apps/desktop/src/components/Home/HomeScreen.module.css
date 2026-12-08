@@ -339,6 +339,9 @@
 /* ---- Task actions menu ------------------------------------------- */
 .taskActions {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -510,7 +513,156 @@
 
 .tasksView::-webkit-scrollbar { display: none; }
 
+.tasksView .taskList {
+  flex: none;
+  overflow: visible;
+}
+
+.tasksView .sectionHeader {
+  flex-shrink: 0;
+}
+
 .sectionHeaderMuted {
   opacity: 0.6;
-  margin-top: 6px;
+  margin-top: 4px;
+}
+
+/* ---- Tasks view header Add button -------------------------------- */
+.headerSpacer {
+  flex: 1;
+}
+
+.addTaskBtn {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--accent-lamp-text, var(--accent-lamp));
+  font: 600 11px/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 100ms, border-color 100ms;
+  flex-shrink: 0;
+}
+
+.addTaskBtn:hover {
+  background: color-mix(in srgb, var(--accent-lamp) 12%, transparent);
+  border-color: var(--accent-lamp);
+}
+
+/* ---- Edit button on task row ------------------------------------- */
+.editBtn {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 11px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms, color 100ms;
+  flex-shrink: 0;
+}
+
+.editBtn:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+/* ---- Empty states (spec 13) -------------------------------------- */
+.emptyBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 0 4px;
+}
+
+.emptyBlock .emptyState {
+  padding: 0;
+  margin: 0;
+}
+
+.emptyHint {
+  font: 400 11px/1.4 var(--font-sans);
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.emptyStateSmall {
+  font: 400 12px/1.4 var(--font-sans);
+  color: var(--text-muted);
+  padding: 4px 0;
+  margin: 0;
+}
+
+.ctaBtn {
+  margin-top: 4px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+  font: 600 12px/1 var(--font-sans);
+  cursor: pointer;
+  align-self: flex-start;
+  transition: opacity 100ms;
+}
+
+.ctaBtn:hover {
+  opacity: 0.85;
+}
+
+/* ---- Calendar empty state --------------------------------------- */
+.calendarEmpty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  flex: 1;
+}
+
+.calendarEmptyLabel {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.calendarEmptyCopy {
+  font: 400 13px/1.4 var(--font-sans);
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* ---- Calendar connected bar ------------------------------------- */
+.calendarConnectedBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 2px;
+  flex-shrink: 0;
+}
+
+.calendarBadge {
+  font: 500 11px/1 var(--font-sans);
+  color: var(--accent-help, var(--accent-lamp));
+  background: color-mix(in srgb, var(--accent-help, var(--accent-lamp)) 15%, transparent);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  flex: 1;
+}
+
+.disconnectSmallBtn {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--danger, #e55) 40%, transparent);
+  background: transparent;
+  color: var(--danger, #e55);
+  font: 500 11px/1 var(--font-sans);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 100ms;
+}
+
+.disconnectSmallBtn:hover {
+  background: color-mix(in srgb, var(--danger, #e55) 10%, transparent);
 }
