@@ -1,0 +1,116 @@
+/* OfflineScreen — Spec 16 (fits 760×218 body without overflow) */
+
+.root {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 24px;
+  height: 100%;
+  padding: 16px 28px;
+  text-align: left;
+}
+
+.iconWrap {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 6px;
+  opacity: 0.75;
+}
+
+.label {
+  display: block;
+  font: 700 10px/1 var(--font-sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.title {
+  font: 600 16px/1.25 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  margin-bottom: 4px;
+}
+
+.sub {
+  font: 400 12px/1.4 var(--font-sans);
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+/* Two-column still-works / needs-internet grid */
+.splitGrid {
+  display: flex;
+  gap: 24px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.splitCol {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 110px;
+  text-align: left;
+}
+
+.colHead {
+  font: 600 9px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+.colItem {
+  font: 400 12px/1.5 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+.colItemDim {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--text-muted) 50%, transparent);
+}
+
+/* CTA row */
+.ctaRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ctaPrimary {
+  height: 32px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: opacity 100ms;
+}
+
+.ctaPrimary:hover {
+  opacity: 0.88;
+}
+
+.ctaSecondary {
+  height: 32px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms;
+}
+
+.ctaSecondary:hover {
+  background: var(--bg-raised);
+}

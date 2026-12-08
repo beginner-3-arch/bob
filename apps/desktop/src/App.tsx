@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useCallback, useState, useRef } from "react";
 import { useShell } from "./lib/useShell";
 import { useShortcuts } from "./lib/useShortcuts";
 import { useDemoMode } from "./lib/useDemoMode";
@@ -7,6 +7,7 @@ import { useProfile, clearProfile } from "./lib/useProfile";
 import { useFocusTimer, formatMMSS } from "./lib/useFocusTimer";
 import { setPanelSize, setFinishSetupVisible } from "./lib/tauriBridge";
 import { clearAllData, useSettings } from "./lib/useSettings";
+import { useOnline } from "./lib/useOnline";
 import NotchBar from "./components/NotchBar/NotchBar";
 import Listening from "./components/Listening/Listening";
 import Panel from "./components/Panel/Panel";
@@ -25,6 +26,14 @@ export default function App() {
   const [spotifyTrackIndex, setSpotifyTrackIndex] = useState(0);
   const { tasks, activeTask, doneCount, totalCount, dueTonightCount, resetTasks } = todayTasks;
   const { profile, updateProfile, resetProfile, isOnboarded, setupPending } = useProfile();
+
+  // Spec 16: online/offline tracking
+  const online = useOnline();
+  const prevOnlineRef = useRef<boolean>(online);
+  const [resilienceToast, setResilienceToast] = useState<string | null>(null);
+  // Spec 16: "1 nudge" toast state + active nudge label for notch
+  const [nudgeToast, setNudgeToast] = useState<string | null>(null);
+  const [nudgeContext, setNudgeContext] = useState<{ taskLabel: string; timeLeft: string } | null>(null);
 
   // Track the last home tab seen in the panel — updated when Panel navigates
   const [lastHomeTab, setLastHomeTab] = useState<"today" | "tasks" | "calendar">(() => {
@@ -51,6 +60,51 @@ export default function App() {
   const focusTimer = useFocusTimer(profile.duration, handleFocusComplete);
 
   const isPanel = state.mode === "panel";
+
+  // ---- Spec 16: Offline / online handling -----------------------------------
+  useEffect(() => {
+    if (!isOnboarded) return; // offline screen is post-onboarding only
+    const wasOnline = prevOnlineRef.current;
+    prevOnlineRef.current = online;
+
+    if (!online && wasOnline) {
+      // Just went offline → open offline screen
+      openScreen("offline");
+    } else if (online && !wasOnline) {
+      // Came back online → go home + toast
+      openScreen("home");
+      setResilienceToast("Back online.");
+    }
+  }, [online, isOnboarded, openScreen]);
+
+  // Auto-dismiss resilience toast
+  useEffect(() => {
+    if (!resilienceToast) return;
+    const t = setTimeout(() => setResilienceToast(null), 2200);
+    return () => clearTimeout(t);
+  }, [resilienceToast]);
+
+  // Auto-dismiss nudge toast
+  useEffect(() => {
+    if (!nudgeToast) return;
+    const t = setTimeout(() => setNudgeToast(null), 2200);
+    return () => clearTimeout(t);
+  }, [nudgeToast]);
+
+  // ---- Spec 16: Try again (offline screen) ---------------------------------
+  const handleTryAgain = useCallback(() => {
+    if (navigator.onLine) {
+      openScreen("home");
+      setResilienceToast("Back online.");
+    } else {
+      setResilienceToast("Still offline.");
+    }
+  }, [openScreen]);
+
+  // ---- Spec 16: NudgeScreen "Later" ----------------------------------------
+  const handleNudgeLater = useCallback(() => {
+    setNudgeToast("1 nudge");
+  }, []);
 
   useShortcuts({ send, openScreen, isPanel, startHold, endHold });
 
@@ -250,6 +304,30 @@ export default function App() {
           dueDot: hasDueTonight,
         };
       }
+      // Spec 16 — resilience screens: no tab, no composer
+      case "offline":
+        return {
+          title: "Lumi · offline",
+          sub: "Can't reach the internet",
+          dueDot: false,
+        };
+      case "answer-failed":
+        return {
+          title: "Couldn't answer",
+          sub: "the answer timed out",
+          dueDot: false,
+        };
+      case "nudge": {
+        const label =
+          nudgeContext?.taskLabel ||
+          (activeTask ? `${activeTask.course} · ${activeTask.title}` : "");
+        const timeLeft = nudgeContext?.timeLeft ?? "2 hours";
+        return {
+          title: label ? `${label} is due in ${timeLeft}` : "Task due soon",
+          sub: "One session is enough to start.",
+          dueDot: hasDueTonight,
+        };
+      }
       default:
         return {
           title: "Lumi · today",
@@ -305,6 +383,60 @@ export default function App() {
   }
 
   // ---- Render ----------------------------------------------------------------
+  const toastNodes = (
+    <>
+      {/* Spec 16: resilience toasts (shown in both idle and panel modes) */}
+      {resilienceToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            bottom: "24px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            background: "var(--bg-raised)",
+            border: "1px solid color-mix(in srgb, var(--accent-lamp) 45%, transparent)",
+            borderRadius: "var(--radius-sm)",
+            padding: "5px 14px",
+            font: "500 12px/1.2 var(--font-sans)",
+            color: "var(--accent-lamp-text)",
+            pointerEvents: "none",
+            whiteSpace: "nowrap",
+            zIndex: 50,
+            boxShadow: "0 4px 16px rgba(0, 0, 0, 0.35)",
+          }}
+        >
+          {resilienceToast}
+        </div>
+      )}
+      {nudgeToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            bottom: "24px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            background: "var(--bg-raised)",
+            border: "1px solid color-mix(in srgb, var(--accent-orange) 45%, transparent)",
+            borderRadius: "var(--radius-sm)",
+            padding: "5px 14px",
+            font: "500 12px/1.2 var(--font-sans)",
+            color: "var(--text-secondary)",
+            pointerEvents: "none",
+            whiteSpace: "nowrap",
+            zIndex: 50,
+            boxShadow: "0 4px 16px rgba(0, 0, 0, 0.35)",
+          }}
+        >
+          {nudgeToast}
+        </div>
+      )}
+    </>
+  );
+
   if (state.mode === "idle") {
     // Spec 14: compact click when Spotify is connected → open spotify screen
     const handleNotchEndHold = !showFocusNotch && settings.spotify_connected
@@ -315,51 +447,63 @@ export default function App() {
       : endHold;
 
     return (
-      <NotchBar
-        mode={state.notch}
-        context={notchContext}
-        onMouseEnter={() => send("MOUSE_ENTER")}
-        onMouseLeave={() => send("MOUSE_LEAVE")}
-        onPointerDown={startHold}
-        onPointerUp={handleNotchEndHold}
-        onPointerCancel={cancelHold}
-        onHoldStart={startHold}
-        onHoldEnd={handleNotchEndHold}
-      />
+      <>
+        <NotchBar
+          mode={state.notch}
+          context={notchContext}
+          onMouseEnter={() => send("MOUSE_ENTER")}
+          onMouseLeave={() => send("MOUSE_LEAVE")}
+          onPointerDown={startHold}
+          onPointerUp={handleNotchEndHold}
+          onPointerCancel={cancelHold}
+          onHoldStart={startHold}
+          onHoldEnd={handleNotchEndHold}
+        />
+        {toastNodes}
+      </>
     );
   }
 
   if (state.mode === "listening") {
     return (
-      <Listening onRelease={() => send("HOLD_END")} />
+      <>
+        <Listening onRelease={() => send("HOLD_END")} />
+        {toastNodes}
+      </>
     );
   }
 
   // mode === "panel"
   return (
-    <Panel
-      screen={state.screen}
-      onClose={() => send("ESC")}
-      onNavigate={(screen: PanelScreen) => {
-        send({ type: "OPEN_SCREEN", screen });
-      }}
-      onHomeTabChange={setLastHomeTab}
-      demo={demo}
-      todayTasks={todayTasks}
-      defaultFocusDuration={profile.duration}
-      focusTimer={focusTimer}
-      anonId={profile.anon_id}
-      hobbyTag={profile.tags[0] ?? ""}
-      personaTags={profile.tags}
-      personaPlans={profile.plans}
-      profile={profile}
-      onUpdateProfile={updateProfile}
-      onDeleteAll={handleDeleteAll}
-      spotifyPlaying={spotifyPlaying}
-      spotifyTrackIndex={spotifyTrackIndex}
-      onSpotifyPlayingChange={setSpotifyPlaying}
-      onSpotifyTrackIndexChange={setSpotifyTrackIndex}
-    />
+    <>
+      <Panel
+        screen={state.screen}
+        onClose={() => send("ESC")}
+        onNavigate={(screen: PanelScreen) => {
+          send({ type: "OPEN_SCREEN", screen });
+        }}
+        onHomeTabChange={setLastHomeTab}
+        demo={demo}
+        todayTasks={todayTasks}
+        defaultFocusDuration={profile.duration}
+        focusTimer={focusTimer}
+        anonId={profile.anon_id}
+        hobbyTag={profile.tags[0] ?? ""}
+        personaTags={profile.tags}
+        personaPlans={profile.plans}
+        profile={profile}
+        onUpdateProfile={updateProfile}
+        onDeleteAll={handleDeleteAll}
+        spotifyPlaying={spotifyPlaying}
+        spotifyTrackIndex={spotifyTrackIndex}
+        onSpotifyPlayingChange={setSpotifyPlaying}
+        onSpotifyTrackIndexChange={setSpotifyTrackIndex}
+        onTryAgain={handleTryAgain}
+        onNudgeLater={handleNudgeLater}
+        onNudgeContextChange={(taskLabel, timeLeft) => setNudgeContext({ taskLabel, timeLeft })}
+      />
+      {toastNodes}
+    </>
   );
 }
 

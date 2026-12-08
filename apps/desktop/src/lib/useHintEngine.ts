@@ -260,7 +260,7 @@ function normaliseResponse(raw: unknown): HintResponse {
 
 // ---- Hook ---------------------------------------------------------------
 
-export type HintStatus = "idle" | "loading" | "done" | "error";
+export type HintStatus = "idle" | "loading" | "done" | "error" | "providerError";
 
 export interface HintState {
   status: HintStatus;
@@ -296,6 +296,18 @@ export function useHintEngine() {
           due:    req.task.due_at ?? undefined,
         }
       : null;
+
+    // Spec 16: only emit providerError when Tauri is running and llm_hint actually fails.
+    // In a plain browser (no __TAURI_INTERNALS__) we always fall back to seed — the
+    // answer-failed screen is for real provider failures inside the desktop app.
+    const tauriAvailable =
+      typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+    if (!tauriAvailable) {
+      // Web preview / test environment — seed fallback (no provider error)
+      setState({ status: "done", response: pickSeed(intent, req.task, req.question), error: null });
+      return;
+    }
 
     // Try Tauri llm_hint command (Hermes local)
     try {
@@ -339,8 +351,12 @@ export function useHintEngine() {
       // Guardrail failed twice — seed fallback
       setState({ status: "done", response: pickSeed(intent, req.task, req.question), error: null });
     } catch {
-      // Hermes unavailable — seed fallback
-      setState({ status: "done", response: pickSeed(intent, req.task, req.question), error: null });
+      // Tauri invocation failed (Hermes error / plugin unavailable) → providerError
+      setState({
+        status: "providerError",
+        response: pickSeed(intent, req.task, req.question),
+        error: "provider_unavailable",
+      });
     }
   }, []);
 

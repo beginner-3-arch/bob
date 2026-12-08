@@ -25,6 +25,10 @@ import SpotifyConnectScreen from "../Spotify/SpotifyConnectScreen";
 import SpotifyScreen from "../Spotify/SpotifyScreen";
 import SpotifyLyricsScreen from "../Spotify/SpotifyLyricsScreen";
 import { SPOTIFY_TRACKS } from "../../lib/spotify";
+// Spec 16 — Resilience screens
+import OfflineScreen from "../Offline/OfflineScreen";
+import AnswerFailedScreen from "../AnswerFailed/AnswerFailedScreen";
+import NudgeScreen from "../Nudge/NudgeScreen";
 
 const SERVER_BASE = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
 
@@ -75,6 +79,18 @@ interface PanelProps {
   spotifyTrackIndex: number;
   onSpotifyPlayingChange: (playing: boolean) => void;
   onSpotifyTrackIndexChange: (index: number) => void;
+  /** Spec 16: called by OfflineScreen "Try again" — parent checks navigator.onLine */
+  onTryAgain?: () => void;
+  /**
+   * Spec 16: called by NudgeScreen "Later" — parent shows toast "1 nudge".
+   * Also used by App to open the Nudge screen with the right task context.
+   */
+  onNudgeLater?: () => void;
+  /** Spec 16: pre-fill nudge screen task label (set by App before navigating) */
+  nudgeTaskLabel?: string;
+  nudgeTimeLeft?: string;
+  /** Spec 16: notify App of active nudge context so notch stays in sync */
+  onNudgeContextChange?: (taskLabel: string, timeLeft: string) => void;
 }
 
 // Buddy is intentionally excluded from global nav — spec 07 AC #1:
@@ -107,12 +123,32 @@ export default function Panel({
   spotifyTrackIndex,
   onSpotifyPlayingChange,
   onSpotifyTrackIndexChange,
+  onTryAgain,
+  onNudgeLater,
+  nudgeTaskLabel: nudgeTaskLabelProp,
+  nudgeTimeLeft: nudgeTimeLeftProp,
+  onNudgeContextChange,
 }: PanelProps) {
   const { settings, saveSetting } = useSettings();
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
   /** Spec 05: last submitted question (for Answer screen) */
   const [activeQuestion, setActiveQuestion] = useState<string>("");
+  /** Spec 16: saved question when answer-failed screen is shown */
+  const [failedQuestion, setFailedQuestion] = useState<string>("");
+  /** Spec 16: bypass simulated ?hintfail=1 after clicking Try again */
+  const [retryBypassHintFail, setRetryBypassHintFail] = useState<boolean>(false);
+  /** Spec 16: nudge context (task label + time left + task) — sync from props when provided */
+  const [nudgeTaskLabel, setNudgeTaskLabel] = useState<string>(nudgeTaskLabelProp ?? "");
+  const [nudgeTimeLeft, setNudgeTimeLeft] = useState<string>(nudgeTimeLeftProp ?? "2 hours");
+  const [nudgeTask, setNudgeTask] = useState<Task | null>(null);
+
+  useEffect(() => {
+    if (nudgeTaskLabelProp !== undefined) setNudgeTaskLabel(nudgeTaskLabelProp);
+  }, [nudgeTaskLabelProp]);
+  useEffect(() => {
+    if (nudgeTimeLeftProp !== undefined) setNudgeTimeLeft(nudgeTimeLeftProp);
+  }, [nudgeTimeLeftProp]);
   /** Spec 04: tab to open on Home after an Ask suggestion lands */
   const [pendingTab, setPendingTab] = useState<HomeTab | undefined>(undefined);
   /** Spec 08: room id created/opened from BuddyScreen → HuddleScreen */
@@ -233,11 +269,13 @@ export default function Panel({
 
   const handleOpenTask = useCallback((task: Task) => {
     todayTasks.openTaskContext(task);
+    setRetryBypassHintFail(false);
     setActiveQuestion(`Tell me about ${task.course} · ${task.title}`);
     navigateTo("answer");
   }, [todayTasks, navigateTo]);
 
   function handleAskSubmit(question: string) {
+    setRetryBypassHintFail(false);
     setActiveQuestion(question);
     navigateTo("answer");
   }
@@ -361,6 +399,13 @@ export default function Panel({
             calendarConnected={settings.calendar_connected}
             onConnectCalendar={() => navigateTo("calendar-connect")}
             onDisconnectCalendar={handleCalendarTabDisconnect}
+            onNudge={(taskLabel, timeLeft, task) => {
+              setNudgeTaskLabel(taskLabel);
+              setNudgeTimeLeft(timeLeft);
+              setNudgeTask(task ?? null);
+              onNudgeContextChange?.(taskLabel, timeLeft);
+              navigateTo("nudge");
+            }}
           />
         );
       case "ask":
@@ -389,6 +434,11 @@ export default function Panel({
             }}
             onFindBuddy={() => navigateTo("buddy")}
             onSwitchTab={handleSwitchTab}
+            onProviderError={(savedQ) => {
+              setFailedQuestion(savedQ);
+              navigateTo("answer-failed");
+            }}
+            bypassHintFail={retryBypassHintFail}
           />
         );
       }
@@ -602,6 +652,53 @@ export default function Panel({
           />
         );
       }
+      case "offline":
+        return (
+          <OfflineScreen
+            onTryAgain={onTryAgain ?? (() => {})}
+            onWorkOffline={() => handleSwitchTab("tasks")}
+          />
+        );
+      case "answer-failed":
+        return (
+          <AnswerFailedScreen
+            savedQuestion={failedQuestion}
+            onTryAgain={() => {
+              // Re-navigate to answer with same question, bypassing simulated ?hintfail=1
+              setRetryBypassHintFail(true);
+              navigateTo("answer");
+            }}
+            onAskDifferently={() => {
+              setRetryBypassHintFail(false);
+              setPendingQuestion(failedQuestion);
+              navigateTo("ask");
+            }}
+          />
+        );
+      case "nudge":
+        return (
+          <NudgeScreen
+            taskLabel={nudgeTaskLabel}
+            timeLeft={nudgeTimeLeft}
+            onStartFocus={() => {
+              if (nudgeTask) todayTasks.openTaskContext(nudgeTask);
+              focusTimer.start(defaultFocusDuration);
+              navigateTo("focus");
+            }}
+            onOpenTask={() => {
+              if (nudgeTask) todayTasks.openTaskContext(nudgeTask);
+              setRetryBypassHintFail(false);
+              setActiveQuestion(nudgeTaskLabel
+                ? `Tell me about ${nudgeTaskLabel}`
+                : "What should I work on?");
+              navigateTo("answer");
+            }}
+            onLater={() => {
+              onNudgeLater?.();
+              onClose();
+            }}
+          />
+        );
     }
   }
 

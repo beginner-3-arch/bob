@@ -558,6 +558,11 @@ interface HomeScreenProps {
   onConnectCalendar?: () => void;
   /** Spec 13: open the connected screen (or disconnect) */
   onDisconnectCalendar?: () => void;
+  /**
+   * Spec 16: open the nudge screen for the given task.
+   * Called from the nudge card in the Today tab.
+   */
+  onNudge?: (taskLabel: string, timeLeft: string, task?: Task) => void;
 }
 
 export default function HomeScreen({
@@ -572,6 +577,7 @@ export default function HomeScreen({
   calendarConnected = false,
   onConnectCalendar,
   onDisconnectCalendar,
+  onNudge,
 }: HomeScreenProps) {
   const [tab, setTab] = useState<Tab>(() => initialTab ?? readTab());
   const fallbackTodayTasks = useTodayTasks(frozenDate);
@@ -636,6 +642,24 @@ export default function HomeScreen({
                 ))
               )}
             </div>
+            {/* Spec 16: nudge card — shown when there's a task due tonight */}
+            {dueTonightCount > 0 && onNudge && (() => {
+              const dueTask = tasks.find((t) => t.due_at && /^\d{4}-\d{2}-\d{2}/.test(t.due_at) && isDueTonight(t, now));
+              if (!dueTask) return null;
+              const taskLabel = `${dueTask.course} · ${dueTask.title}`;
+              return (
+                <button
+                  type="button"
+                  className={styles.nudgeCard}
+                  onClick={() => onNudge(taskLabel, "2 hours", dueTask)}
+                  data-testid="nudge-card"
+                  aria-label="Open deadline nudge"
+                >
+                  <span className={styles.nudgeTitle}>{taskLabel} is due in 2 hours</span>
+                  <span className={styles.nudgeSub}>One session is enough to start.</span>
+                </button>
+              );
+            })()}
           </>
         )}
 

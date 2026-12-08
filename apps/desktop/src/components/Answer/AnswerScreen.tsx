@@ -264,6 +264,13 @@ interface AnswerScreenProps {
   onStartFocus: () => void;
   onFindBuddy: () => void;
   onSwitchTab?: (tab: "calendar" | "tasks") => void;
+  /**
+   * Spec 16: called when provider fails (providerError) or ?hintfail=1 is set.
+   * Parent (Panel) navigates to "answer-failed".
+   */
+  onProviderError?: (savedQuestion: string) => void;
+  /** Spec 16: skip simulated ?hintfail=1 failure when retrying from AnswerFailed */
+  bypassHintFail?: boolean;
 }
 
 export default function AnswerScreen({
@@ -276,9 +283,17 @@ export default function AnswerScreen({
   onStartFocus,
   onFindBuddy,
   onSwitchTab,
+  onProviderError,
+  bypassHintFail = false,
 }: AnswerScreenProps) {
   const { status, response, ask } = useHintEngine();
   const [minDelayDone, setMinDelayDone] = useState(false);
+
+  // Dev aid: ?hintfail=1 forces answer-failed immediately (unless bypassed by Try again)
+  const hintFailMode =
+    !bypassHintFail &&
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("hintfail") === "1";
 
   // Fire on mount (new question replaces old — anti-feed, spec 05)
   const questionRef = useRef<string | null>(null);
@@ -286,6 +301,12 @@ export default function AnswerScreen({
     if (questionRef.current === question) return;
     questionRef.current = question;
     setMinDelayDone(false);
+
+    // Dev aid: immediately signal answer-failed without calling the engine
+    if (hintFailMode) {
+      onProviderError?.(question);
+      return;
+    }
 
     const prefersReducedMotion =
       typeof window !== "undefined" &&
@@ -299,7 +320,14 @@ export default function AnswerScreen({
       clearTimeout(timer);
       questionRef.current = null;
     };
-  }, [question, task, scripted, persona, dayOpenCount, dayDueTonight, ask]);
+  }, [question, task, scripted, persona, dayOpenCount, dayDueTonight, ask, hintFailMode, onProviderError]);
+
+  // Spec 16: when hint engine returns providerError, hand off to parent
+  useEffect(() => {
+    if (status === "providerError") {
+      onProviderError?.(question);
+    }
+  }, [status, question, onProviderError]);
 
   const highlightLine = response?.line ?? (task?.course === "CS204" ? HIGHLIGHT_LINE : null);
   const showEditor = task?.course === "CS204" || response?.line != null;
