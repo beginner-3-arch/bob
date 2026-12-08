@@ -1,14 +1,15 @@
 /**
- * SettingsScreen — Spec 12 §Settings (screen 24)
+ * SettingsScreen — Spec 12 §Settings (screen 24) + Spec 17 §Settings
  *
  * Sections:
- *   CONTROLS — 3 toggles (read_screen, quiet_focus, deadline_nudges)
- *   YOUR DATA — Your profile → ProfileEdit, Delete data → DeleteData (danger)
+ *   CONTROLS — Screen access (→ permission screen), quiet_focus, deadline_nudges
+ *   YOUR DATA — Spotify, Calendar, Your profile, Delete data
  *
  * No tabs, no composer. Footer: "Everything stays on this Mac. Nothing is posted."
  */
 import styles from "./SettingsScreen.module.css";
 import type { Settings } from "../../lib/useSettings";
+import { getEffectiveScreenAccess } from "../../lib/useSettings";
 
 interface SettingsScreenProps {
   settings: Settings;
@@ -19,6 +20,8 @@ interface SettingsScreenProps {
   onOpenCalendar?: () => void;
   /** Spec 14: open Spotify connect/player screen */
   onOpenSpotify?: () => void;
+  /** Spec 17: open the permission screen for screen access */
+  onOpenScreenAccess?: () => void;
 }
 
 export default function SettingsScreen({
@@ -28,7 +31,16 @@ export default function SettingsScreen({
   onOpenDelete,
   onOpenCalendar,
   onOpenSpotify,
+  onOpenScreenAccess,
 }: SettingsScreenProps) {
+  const effectiveScreenAccess = getEffectiveScreenAccess(settings);
+  const screenAccessLabel =
+    effectiveScreenAccess === "always"
+      ? "always allowed"
+      : effectiveScreenAccess === "once"
+        ? "allowed once"
+        : "not allowed";
+
   return (
     <div className={styles.root}>
       <div className={styles.scroll}>
@@ -36,19 +48,20 @@ export default function SettingsScreen({
         {/* ── CONTROLS ───────────────────────────────────────────── */}
         <div className={styles.sectionLabel}>Controls</div>
 
+        {/* Spec 17: Screen access row → opens permission screen */}
         <div className={styles.row}>
           <div className={styles.rowText}>
-            <span className={styles.rowLabel}>Read my screen</span>
-            <span className={styles.rowSub}>only when you ask</span>
+            <span className={styles.rowLabel}>Screen access</span>
+            <span className={styles.rowSub}>{screenAccessLabel}</span>
           </div>
-          <input
-            type="checkbox"
-            role="switch"
-            className={styles.toggle}
-            checked={settings.read_screen}
-            aria-label="Read my screen"
-            onChange={(e) => onToggle("read_screen", e.target.checked)}
-          />
+          <button
+            type="button"
+            className={styles.rowAction}
+            onClick={onOpenScreenAccess}
+            aria-label="Screen access settings"
+          >
+            Manage <span className={styles.rowChevron}>›</span>
+          </button>
         </div>
 
         <div className={styles.row}>

@@ -9,7 +9,7 @@
 /** Visible notch sub-state (spec 11) */
 export type NotchMode = "minimized" | "compact";
 
-/** Active full-screen panel (spec 03–08, spec 12–14, spec 16) */
+/** Active full-screen panel (spec 03–08, spec 12–14, spec 16–17) */
 export type PanelScreen =
   | "home"
   | "ask"
@@ -32,7 +32,9 @@ export type PanelScreen =
   | "spotify-lyrics"
   | "offline"
   | "answer-failed"
-  | "nudge";
+  | "nudge"
+  /** Spec 17: permission screen (screen 25) */
+  | "permission";
 
 export type ShellState =
   | { mode: "idle";      notch: NotchMode; lastScreen: PanelScreen }

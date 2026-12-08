@@ -611,3 +611,16 @@
   border-color: var(--border-strong);
   color: var(--text-primary);
 }
+
+/* ── Permissions step note ───────────────────────────────────────────────────── */
+.permNote {
+  font: 400 12px/1.5 var(--font-sans);
+  color: var(--text-muted);
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+

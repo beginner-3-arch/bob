@@ -317,6 +317,12 @@ export default function App() {
           sub: "the answer timed out",
           dueDot: false,
         };
+      case "permission":
+        return {
+          title: "Lumi · screen access",
+          sub: "just this window, only now",
+          dueDot: false,
+        };
       case "nudge": {
         const label =
           nudgeContext?.taskLabel ||

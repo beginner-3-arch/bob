@@ -39,6 +39,10 @@ async function seedOnboardedState(page: Page, tasks?: unknown[]) {
       })
     );
     localStorage.setItem("lumi_active_tab", "today");
+    localStorage.setItem(
+      "lumi_settings",
+      JSON.stringify({ screen_access: "always" })
+    );
     if (customTasks !== undefined) {
       localStorage.setItem("lumi_tasks", JSON.stringify(customTasks));
     } else {

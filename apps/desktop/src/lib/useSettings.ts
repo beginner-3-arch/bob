@@ -13,8 +13,12 @@ import { useState, useCallback, useEffect } from "react";
 import { loadSettingsFromDb, saveSettingToDb, clearAllDataInDb } from "./tauriBridge";
 
 export interface Settings {
-  /** CONTROLS — Read my screen */
-  read_screen: boolean;
+  /**
+   * Spec 17 — Screen access level persisted to storage.
+   * "always" = persisted on-disk; "none" = default.
+   * "once" is session-only and NOT stored here — see sessionScreenAccess below.
+   */
+  screen_access: "none" | "always";
   /** CONTROLS — Quiet while I focus */
   quiet_focus: boolean;
   /** CONTROLS — Deadline nudges */
@@ -27,11 +31,27 @@ export interface Settings {
   spotify_connected: boolean;
 }
 
+/**
+ * Session-scoped "once" flag for screen access — stored in memory only, never persisted.
+ * When true, effective screen access is "once" for this session.
+ */
+let _sessionScreenOnce = false;
+
+export function getEffectiveScreenAccess(settings: Settings): "none" | "once" | "always" {
+  if (settings.screen_access === "always") return "always";
+  if (_sessionScreenOnce) return "once";
+  return "none";
+}
+
+export function setSessionScreenOnce(value: boolean) {
+  _sessionScreenOnce = value;
+}
+
 const STORAGE_KEY = "lumi_settings";
 
 function parseSettingsMap(parsed: Partial<Record<string, string>>): Settings {
   return {
-    read_screen:         parsed["read_screen"]         === "1",
+    screen_access:       (parsed["screen_access"] === "always" ? "always" : "none"),
     quiet_focus:         parsed["quiet_focus"]         === "1",
     deadline_nudges:     parsed["deadline_nudges"]     !== "0", // default ON
     first_name:          parsed["first_name"]          ?? "",
@@ -48,7 +68,7 @@ function loadSettings(): Settings {
     }
   } catch { /* ignore */ }
   return {
-    read_screen:        false,
+    screen_access:      "none",
     quiet_focus:        false,
     deadline_nudges:    true,  // spec: default on
     first_name:         "",
@@ -59,7 +79,7 @@ function loadSettings(): Settings {
 
 function persistSettings(s: Settings) {
   const map: Record<string, string> = {
-    read_screen:        s.read_screen        ? "1" : "0",
+    screen_access:      s.screen_access,
     quiet_focus:        s.quiet_focus        ? "1" : "0",
     deadline_nudges:    s.deadline_nudges    ? "1" : "0",
     first_name:         s.first_name,
@@ -94,7 +114,7 @@ export function useSettings() {
       if (cancelled || !dbMap || Object.keys(dbMap).length === 0) return;
       const prev = loadSettings();
       const merged = parseSettingsMap({
-        read_screen:        prev.read_screen        ? "1" : "0",
+        screen_access:      prev.screen_access,
         quiet_focus:        prev.quiet_focus        ? "1" : "0",
         deadline_nudges:    prev.deadline_nudges    ? "1" : "0",
         first_name:         prev.first_name,
@@ -151,5 +171,6 @@ export function clearAllData() {
 
   // Clear SQLite local tables in Tauri
   void clearAllDataInDb();
+  _sessionScreenOnce = false;
   notifySettingsListeners(loadSettings());
 }

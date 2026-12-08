@@ -29,6 +29,9 @@ import { SPOTIFY_TRACKS } from "../../lib/spotify";
 import OfflineScreen from "../Offline/OfflineScreen";
 import AnswerFailedScreen from "../AnswerFailed/AnswerFailedScreen";
 import NudgeScreen from "../Nudge/NudgeScreen";
+// Spec 17 — Permission screen
+import PermissionScreen from "../Permission/PermissionScreen";
+import { getEffectiveScreenAccess, setSessionScreenOnce } from "../../lib/useSettings";
 
 const SERVER_BASE = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
 
@@ -134,6 +137,10 @@ export default function Panel({
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
   /** Spec 05: last submitted question (for Answer screen) */
   const [activeQuestion, setActiveQuestion] = useState<string>("");
+  /** Spec 17: pending task that needs permission before opening Answer */
+  const [permissionPendingTask, setPermissionPendingTask] = useState<Task | null>(null);
+  /** Spec 17: permission toast */
+  const [permissionToast, setPermissionToast] = useState<string | null>(null);
   /** Spec 16: saved question when answer-failed screen is shown */
   const [failedQuestion, setFailedQuestion] = useState<string>("");
   /** Spec 16: bypass simulated ?hintfail=1 after clicking Try again */
@@ -170,6 +177,12 @@ export default function Panel({
   const [calendarToast, setCalendarToast] = useState<string | null>(null);
   /** Spec 14: Spotify toast */
   const [spotifyToast, setSpotifyToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!permissionToast) return;
+    const t = setTimeout(() => setPermissionToast(null), 2200);
+    return () => clearTimeout(t);
+  }, [permissionToast]);
 
   useEffect(() => {
     if (!profileToast) return;
@@ -268,11 +281,18 @@ export default function Panel({
   }
 
   const handleOpenTask = useCallback((task: Task) => {
+    // Spec 17: if CS204 task (screen context) is opened when permission is "none", show permission screen first
+    const effectiveAccess = getEffectiveScreenAccess(settings);
+    if (task.course === "CS204" && effectiveAccess === "none") {
+      setPermissionPendingTask(task);
+      navigateTo("permission");
+      return;
+    }
     todayTasks.openTaskContext(task);
     setRetryBypassHintFail(false);
     setActiveQuestion(`Tell me about ${task.course} · ${task.title}`);
     navigateTo("answer");
-  }, [todayTasks, navigateTo]);
+  }, [todayTasks, settings, navigateTo]);
 
   function handleAskSubmit(question: string) {
     setRetryBypassHintFail(false);
@@ -420,6 +440,7 @@ export default function Panel({
         );
       case "answer": {
         const lang = detectQuestionLang(activeQuestion);
+        const effectiveAccess = getEffectiveScreenAccess(settings);
         return (
           <AnswerScreen
             question={activeQuestion}
@@ -428,6 +449,7 @@ export default function Panel({
             persona={{ tags: personaTags, plans: personaPlans, lang }}
             dayOpenCount={todayTasks.tasks.length}
             dayDueTonight={todayTasks.dueTonightCount}
+            screenAccess={effectiveAccess}
             onStartFocus={() => {
               focusTimer.start(defaultFocusDuration);
               navigateTo("focus");
@@ -551,6 +573,10 @@ export default function Panel({
             onOpenDelete={() => navigateTo("delete")}
             onOpenCalendar={() => navigateTo(settings.calendar_connected ? "calendar-connected" : "calendar-connect")}
             onOpenSpotify={() => navigateTo(settings.spotify_connected ? "spotify" : "spotify-connect")}
+            onOpenScreenAccess={() => {
+              setPermissionPendingTask(null);
+              navigateTo("permission");
+            }}
           />
         );
       case "profile":
@@ -699,6 +725,62 @@ export default function Panel({
             }}
           />
         );
+      case "permission": {
+        const effectiveAccess = getEffectiveScreenAccess(settings);
+        const pendingFileName = permissionPendingTask
+          ? (permissionPendingTask.title.endsWith(".py") ? permissionPendingTask.title : "lab3.py")
+          : "lab3.py";
+        return (
+          <PermissionScreen
+            fileName={pendingFileName}
+            currentAccess={effectiveAccess}
+            onAllowOnce={() => {
+              // Session-only access — not persisted
+              saveSetting("screen_access", "none");
+              setSessionScreenOnce(true);
+              setPermissionToast("Read once. Nothing saved.");
+              if (permissionPendingTask) {
+                todayTasks.openTaskContext(permissionPendingTask);
+                setRetryBypassHintFail(false);
+                setActiveQuestion(`Tell me about ${permissionPendingTask.course} · ${permissionPendingTask.title}`);
+                setPermissionPendingTask(null);
+                navigateTo("answer");
+              } else {
+                navigateTo("settings");
+              }
+            }}
+            onAlwaysAllow={() => {
+              setSessionScreenOnce(false);
+              saveSetting("screen_access", "always");
+              if (permissionPendingTask) {
+                todayTasks.openTaskContext(permissionPendingTask);
+                setRetryBypassHintFail(false);
+                setActiveQuestion(`Tell me about ${permissionPendingTask.course} · ${permissionPendingTask.title}`);
+                setPermissionPendingTask(null);
+                navigateTo("answer");
+              } else {
+                navigateTo("settings");
+              }
+            }}
+            onNotNow={() => {
+              const fromTask = permissionPendingTask !== null;
+              setPermissionPendingTask(null);
+              if (fromTask) {
+                setPermissionToast("No problem. Lumi can still plan your day.");
+                navigateTo("home");
+              } else {
+                navigateTo("settings");
+              }
+            }}
+            onTurnOff={() => {
+              saveSetting("screen_access", "none");
+              setSessionScreenOnce(false);
+              setPermissionPendingTask(null);
+              navigateTo("settings");
+            }}
+          />
+        );
+      }
     }
   }
 
@@ -752,6 +834,11 @@ export default function Panel({
         {/* Body — flex fill between top bar and bottom bar */}
         <main className={styles.body}>
           {renderScreen()}
+          {permissionToast && (
+            <div className={styles.profileToast} role="status" aria-live="polite">
+              {permissionToast}
+            </div>
+          )}
           {profileToast && (
             <div className={styles.profileToast} role="status" aria-live="polite">
               {profileToast}

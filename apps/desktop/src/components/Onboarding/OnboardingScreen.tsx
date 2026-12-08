@@ -17,7 +17,7 @@ const PLANS = [
   "🖼 Creative work", "📌 Admin", "🔍 Internship search", "🎹 Practice",
 ];
 
-const TOTAL_STEPS = 6; // 00a 00b 00c 00d 00e 00f
+const TOTAL_STEPS = 7; // 00a 00b 00c 00d 00e 00e2 00f
 
 const WELCOME_ORBIT_NODES = [
   { initials: "AN", top: "14%", left: "9%",  tone: "lilac" },
@@ -137,7 +137,7 @@ function StepWelcome({
         only when you ask.
       </p>
       <p className={styles.welcomeCopySub}>
-        Six quick steps, under a minute.
+        Seven quick steps, under a minute.
       </p>
 
       <div className={styles.welcomeFooter}>
@@ -369,6 +369,68 @@ function StepGuidelines({
   );
 }
 
+
+// ── Step 00e2 — Permissions ───────────────────────────────────────────────────
+
+function StepPermissions({
+  onNext,
+  onSkip,
+  onClose,
+}: {
+  onNext: () => void;
+  onSkip: () => void;
+  onClose: () => void;
+}) {
+  const items = [
+    {
+      icon: "📅",
+      title: "Calendar",
+      body: "Class times only, read-only.",
+    },
+    {
+      icon: "🔔",
+      title: "Notifications",
+      body: "One quiet nudge when a deadline is close.",
+    },
+    {
+      icon: "🖥",
+      title: "Screen",
+      body: "Only when you tap Get a hint.",
+    },
+  ];
+
+  return (
+    <div className={styles.stepRoot}>
+      <OnboardingHeader step={5} onClose={onClose} />
+      <h1 className={styles.heading}>What Lumi can see</h1>
+      <p className={styles.sub}>Three things. All under your control.</p>
+
+      <div className={styles.cardList}>
+        {items.map((it) => (
+          <div key={it.title} className={styles.howCard}>
+            <span className={styles.howIcon} aria-hidden>{it.icon}</span>
+            <div>
+              <div className={styles.howTitle}>{it.title}</div>
+              <div className={styles.howBody}>{it.body}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <p className={styles.permNote}>
+        Lumi never shares any of it. You can turn each off in Settings · Privacy.
+      </p>
+
+      <div className={styles.spacer} />
+      <div className={styles.btnRow}>
+        <button className={styles.btnSecondary} onClick={onSkip}>Skip</button>
+        <button className={styles.btnPrimary} onClick={onNext}>Continue</button>
+      </div>
+    </div>
+  );
+}
+
+
 // ── Step 00f — Book ───────────────────────────────────────────────────────────
 
 function StepBook({
@@ -393,7 +455,7 @@ function StepBook({
 
   return (
     <div className={styles.stepRoot}>
-      <OnboardingHeader step={5} onClose={onClose} />
+      <OnboardingHeader step={6} onClose={onClose} />
       <h1 className={styles.heading}>Book your first quiet block</h1>
       <p className={styles.sub}>
         Your first block is yours. Pick a length, and Lumi keeps the room quiet.
@@ -539,7 +601,8 @@ export default function OnboardingScreen({
         )}
         {step === 3 && <StepHowItWorks onNext={next} onSkip={skip} onClose={handleClose} />}
         {step === 4 && <StepGuidelines onNext={next} onSkip={skip} onClose={handleClose} />}
-        {step === 5 && (
+        {step === 5 && <StepPermissions onNext={next} onSkip={skip} onClose={handleClose} />}
+        {step === 6 && (
           <StepBook
             duration={duration}
             quietMode={quietMode}

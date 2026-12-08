@@ -86,6 +86,15 @@ const SEED_ASSIGNMENTS: HintResponse = {
   switch_tab: "tasks",
 };
 
+const SEED_TECHNICAL_NO_SCREEN: HintResponse = {
+  intent: "technical",
+  read: "READING · today",
+  hint: "Trace when your loop marks items visited versus when they enter the queue — allow screen access if you want a line-specific hint.",
+  line: null,
+  actions: ["focus", "buddy"],
+  switch_tab: null,
+};
+
 const SEED_FALLBACK: HintResponse = {
   intent: "fallback",
   read: "READING · today",
@@ -169,10 +178,17 @@ export function routeIntent(question: string): HintIntent {
   return "fallback";
 }
 
-export function pickSeed(intent: HintIntent, task: Task | null, question = ""): HintResponse {
+export function pickSeed(
+  intent: HintIntent,
+  task: Task | null,
+  question = "",
+  hasScreen = false,
+): HintResponse {
   if (intent === "schedule") return SEED_SCHEDULE;
   if (intent === "assignments") return SEED_ASSIGNMENTS;
-  if (intent === "technical" && (!task || task.course === "CS204")) return SEED_BFS;
+  if (intent === "technical" && (!task || task.course === "CS204")) {
+    return hasScreen ? SEED_BFS : SEED_TECHNICAL_NO_SCREEN;
+  }
   if (!task && /\bbuddy\b/i.test(question)) {
     return { ...SEED_FALLBACK, actions: ["buddy"] };
   }
@@ -280,9 +296,11 @@ export function useHintEngine() {
         ? req.persona.lang
         : detectQuestionLang(req.question);
 
+    const hasScreen = Boolean(req.screen);
+
     // Demo / scripted mode — always return seed
     if (req.scripted) {
-      const seed = pickSeed(intent, req.task, req.question);
+      const seed = pickSeed(intent, req.task, req.question, hasScreen);
       setState({ status: "done", response: seed, error: null });
       return;
     }
@@ -305,7 +323,7 @@ export function useHintEngine() {
 
     if (!tauriAvailable) {
       // Web preview / test environment — seed fallback (no provider error)
-      setState({ status: "done", response: pickSeed(intent, req.task, req.question), error: null });
+      setState({ status: "done", response: pickSeed(intent, req.task, req.question, hasScreen), error: null });
       return;
     }
 
@@ -349,12 +367,12 @@ export function useHintEngine() {
       }
 
       // Guardrail failed twice — seed fallback
-      setState({ status: "done", response: pickSeed(intent, req.task, req.question), error: null });
+      setState({ status: "done", response: pickSeed(intent, req.task, req.question, hasScreen), error: null });
     } catch {
       // Tauri invocation failed (Hermes error / plugin unavailable) → providerError
       setState({
         status: "providerError",
-        response: pickSeed(intent, req.task, req.question),
+        response: pickSeed(intent, req.task, req.question, hasScreen),
         error: "provider_unavailable",
       });
     }

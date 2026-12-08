@@ -1,0 +1,152 @@
+/* PermissionScreen — Spec 17 · Screen 25 */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 24px 20px 20px;
+  overflow-y: auto;
+}
+
+/* ── Eyebrow ───────────────────────────────────────────────────────────── */
+.eyebrow {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.1em;
+  color: var(--accent-lamp-text);
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+
+/* ── Heading ───────────────────────────────────────────────────────────── */
+.heading {
+  font: 700 22px/1.25 var(--font-sans);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  margin: 0 0 8px;
+}
+
+.filename {
+  color: var(--accent-lamp-text);
+  font-style: normal;
+}
+
+/* ── Sub ───────────────────────────────────────────────────────────────── */
+.sub {
+  font: 400 13px/1.4 var(--font-sans);
+  color: var(--text-secondary);
+  margin-bottom: 20px;
+}
+
+/* ── What happens box ──────────────────────────────────────────────────── */
+.whatBox {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 24px;
+}
+
+.whatTitle {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.whatList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.whatList li {
+  font: 400 13px/1.4 var(--font-sans);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.whatList li::before {
+  content: "·";
+  color: var(--accent-lamp-text);
+  font-weight: 700;
+  flex-shrink: 0;
+  line-height: 1.4;
+}
+
+/* ── Action buttons ────────────────────────────────────────────────────── */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.btnPrimary {
+  width: 100%;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--accent-lamp);
+  color: var(--color-ink-950);
+  font: 600 14px/1 var(--font-sans);
+  cursor: pointer;
+  transition: opacity 150ms;
+}
+
+.btnPrimary:hover {
+  opacity: 0.9;
+}
+
+.btnSecondary {
+  width: 100%;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-primary);
+  font: 600 14px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms, border-color 100ms;
+}
+
+.btnSecondary:hover {
+  background: var(--bg-raised);
+}
+
+.btnGhost {
+  width: 100%;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: color 100ms;
+}
+
+.btnGhost:hover {
+  color: var(--text-primary);
+}
+
+.btnDanger {
+  width: 100%;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--danger);
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms;
+}
+
+.btnDanger:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}

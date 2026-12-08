@@ -1,5 +1,5 @@
 /**
- * AnswerScreen — Spec 05 · Ask → Answer
+ * AnswerScreen — Spec 05 · Ask → Answer + Spec 17 (screen access guard)
  *
  * Layout:
  *   - Behind panel: Editor ambient (BFS_CODE seed, line 40 highlighted)
@@ -7,6 +7,9 @@
  *   - Bottom: CTA row — "Start 25 min" (→ focus) + "Find a buddy" (→ buddy)
  *
  * Typewriter reveal respects prefers-reduced-motion (teks langsung tampil).
+ *
+ * Spec 17: `screenAccess` controls whether screen context is forwarded to the
+ * hint engine. When "none", no screen context is sent; "once"/"always" = send.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -271,6 +274,12 @@ interface AnswerScreenProps {
   onProviderError?: (savedQuestion: string) => void;
   /** Spec 16: skip simulated ?hintfail=1 failure when retrying from AnswerFailed */
   bypassHintFail?: boolean;
+  /**
+   * Spec 17: effective screen access level.
+   * "none" → screen context NOT sent to engine; "once"/"always" → sent.
+   * Defaults to "none" for safety.
+   */
+  screenAccess?: "none" | "once" | "always";
 }
 
 export default function AnswerScreen({
@@ -285,6 +294,7 @@ export default function AnswerScreen({
   onSwitchTab,
   onProviderError,
   bypassHintFail = false,
+  screenAccess = "none",
 }: AnswerScreenProps) {
   const { status, response, ask } = useHintEngine();
   const [minDelayDone, setMinDelayDone] = useState(false);
@@ -314,13 +324,15 @@ export default function AnswerScreen({
     const readingDelayMs = prefersReducedMotion ? 0 : 700;
 
     const timer = setTimeout(() => setMinDelayDone(true), readingDelayMs);
-    const screen = buildSeedScreen(question, task);
+    // Spec 17: only build/send screen context when access is "once" or "always"
+    const screen = screenAccess !== "none" ? buildSeedScreen(question, task) : undefined;
     void ask({ question, task, scripted, persona, screen, dayOpenCount, dayDueTonight });
     return () => {
       clearTimeout(timer);
       questionRef.current = null;
     };
-  }, [question, task, scripted, persona, dayOpenCount, dayDueTonight, ask, hintFailMode, onProviderError]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question, task, scripted, persona, screenAccess, dayOpenCount, dayDueTonight, ask, hintFailMode, onProviderError]);
 
   // Spec 16: when hint engine returns providerError, hand off to parent
   useEffect(() => {
@@ -329,8 +341,11 @@ export default function AnswerScreen({
     }
   }, [status, question, onProviderError]);
 
-  const highlightLine = response?.line ?? (task?.course === "CS204" ? HIGHLIGHT_LINE : null);
-  const showEditor = task?.course === "CS204" || response?.line != null;
+  const hasScreenAccess = screenAccess !== "none";
+  const highlightLine = hasScreenAccess
+    ? (response?.line ?? (task?.course === "CS204" ? HIGHLIGHT_LINE : null))
+    : null;
+  const showEditor = hasScreenAccess && (task?.course === "CS204" || response?.line != null);
   const taskLabel = task ? `${task.course} · ${task.title}` : "";
   const isReady = status === "done" && minDelayDone && response;
 
