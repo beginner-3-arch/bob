@@ -1,17 +1,64 @@
 /* OnboardingScreen — Spec 02 · Welcome Checklist */
 /* Window: 640×760 (onboarding size from PANEL_SIZES) */
 
-/* ── Root ─────────────────────────────────────────────────────────────────── */
-.root {
+/* ── Viewport wrapper (anchors curtain flush to top edge) ─────────────────── */
+.viewport {
   width: 100%;
   height: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0 16px 16px;
+}
+
+@keyframes curtainDrop {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes curtainRetract {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+/* ── Root ─────────────────────────────────────────────────────────────────── */
+.root {
+  width: min(640px, 100%);
+  height: min(760px, 100%);
   min-height: 0;
   background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--radius-lg);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: none;
   position: relative;
+  transform-origin: top center;
+  animation: curtainDrop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rootClosing {
+  animation: curtainRetract 210ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root,
+  .rootClosing {
+    animation: none;
+  }
 }
 
 /* ── Step container ─────────────────────────────────────────────────────────── */
@@ -19,87 +66,200 @@
   display: flex;
   flex-direction: column;
   flex: 1;
-  padding: 32px 36px 24px;
+  padding: 24px 36px 28px;
   overflow: hidden;
   position: relative;
   min-height: 0;
 }
 
-/* ── Close button (top-right) ───────────────────────────────────────────────── */
-.closeBtn {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
+/* ── Unified Top Header ─────────────────────────────────────────────────────── */
+.topHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brandAvatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brandTitle {
+  font: 600 14px/1.1 var(--font-sans);
+  color: var(--text-primary);
+}
+
+.brandSub {
+  font: 400 12px/1.1 var(--font-sans);
   color: var(--text-muted);
-  font-size: 13px;
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* ── Close button (top-right pill) ──────────────────────────────────────────── */
+.closeBtn {
+  width: 40px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+  font-size: 12px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 100ms, color 100ms;
+  transition: background 120ms, color 120ms;
 }
 .closeBtn:hover {
-  background: var(--bg-raised);
+  background: rgba(255, 255, 255, 0.14);
   color: var(--text-primary);
-}
-
-/* ── Step header (label + dots) ─────────────────────────────────────────────── */
-.stepHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-/* ── Welcome label ──────────────────────────────────────────────────────────── */
-.welcomeLabel {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font: 600 11px/1 var(--font-sans);
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-.welcomeLabel::before {
-  content: "🐱";
-  font-size: 14px;
 }
 
 /* ── Progress dots ──────────────────────────────────────────────────────────── */
 .dots {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
 .dot {
-  width: 10px;
-  height: 10px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  border: 1.5px solid var(--border-strong);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
   background: transparent;
   transition: background 150ms, border-color 150ms;
 }
 
 .dotDone {
-  border-color: var(--accent-help);
-  background: var(--accent-help);
+  border-color: var(--accent-sage);
+  background: var(--accent-sage);
 }
 
 .dotActive {
-  border-color: var(--accent-lamp);
-  background: var(--accent-lamp);
+  border-color: var(--accent-lilac);
+  background: var(--accent-lilac);
 }
 
-/* ── Mascot (welcome step) ──────────────────────────────────────────────────── */
-.mascotLg {
-  margin-bottom: 20px;
+/* ── Step 00a Welcome orbit centerpiece ─────────────────────────────────────── */
+.welcomeHeading {
+  font: 600 30px/1.2 var(--font-sans);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.orbitBox {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  margin: 22px 0 20px;
+  border-radius: 16px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.orbitMascot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 8px 24px rgba(245, 184, 75, 0.18));
+}
+
+.orbitNode {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 11px/1 var(--font-sans);
+  letter-spacing: 0.03em;
+  color: var(--text-secondary);
+  z-index: 1;
+}
+
+.orbitNodeLilac {
+  border: 1.5px solid var(--accent-lilac);
+}
+
+.orbitNodeSage {
+  border: 1.5px solid var(--accent-sage);
+}
+
+.welcomeCopy {
+  font: 400 15px/1.5 var(--font-sans);
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.welcomeCopySub {
+  font: 400 14px/1.4 var(--font-sans);
+  color: var(--text-muted);
+  margin-bottom: 24px;
+}
+
+.welcomeFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.btnPillPrimary {
+  min-width: 240px;
+  height: 48px;
+  padding: 0 28px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--accent-lilac);
+  color: var(--color-ink-950);
+  font: 600 15px/1 var(--font-sans);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: opacity 150ms, transform 120ms;
+}
+
+.btnPillPrimary:hover {
+  opacity: 0.92;
+}
+
+.btnPillPrimary:active {
+  transform: scale(0.99);
 }
 
 /* ── Typography ─────────────────────────────────────────────────────────────── */
@@ -415,11 +575,11 @@
 .btnPrimary {
   flex: 1;
   height: 46px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   border: none;
-  background: var(--accent-lamp);
-  color: var(--on-accent);
-  font: 700 15px/1 var(--font-sans);
+  background: var(--accent-lilac);
+  color: var(--color-ink-950);
+  font: 600 15px/1 var(--font-sans);
   cursor: pointer;
   transition: opacity 150ms;
 }
@@ -430,13 +590,13 @@
 }
 
 .btnPrimary:not(:disabled):hover {
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .btnSecondary {
   height: 46px;
-  padding: 0 20px;
-  border-radius: var(--radius-sm);
+  padding: 0 22px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: transparent;
   color: var(--text-secondary);

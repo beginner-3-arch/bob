@@ -19,21 +19,54 @@ const PLANS = [
 
 const TOTAL_STEPS = 6; // 00a 00b 00c 00d 00e 00f
 
-// ── Progress dots ─────────────────────────────────────────────────────────────
+const WELCOME_ORBIT_NODES = [
+  { initials: "AN", top: "14%", left: "9%",  tone: "lilac" },
+  { initials: "SA", top: "11%", left: "58%", tone: "lilac" },
+  { initials: "DM", top: "30%", left: "30%", tone: "sage"  },
+  { initials: "BG", top: "31%", left: "80%", tone: "sage"  },
+  { initials: "NT", top: "61%", left: "15%", tone: "lilac" },
+  { initials: "FR", top: "67%", left: "75%", tone: "sage"  },
+  { initials: "LI", top: "86%", left: "23%", tone: "sage"  },
+  { initials: "KY", top: "81%", left: "46%", tone: "lilac" },
+  { initials: "PU", top: "88%", left: "85%", tone: "lilac" },
+] as const;
 
-function ProgressDots({ step }: { step: number }) {
+// ── Shared Top Header ────────────────────────────────────────────────────────
+
+function OnboardingHeader({ step, onClose }: { step: number; onClose: () => void }) {
   return (
-    <div className={styles.dots} aria-label={`Step ${step + 1} of ${TOTAL_STEPS}`}>
-      {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
-        <span
-          key={i}
-          className={`${styles.dot} ${
-            i < step ? styles.dotDone : i === step ? styles.dotActive : ""
-          }`}
-          aria-hidden
-        />
-      ))}
-    </div>
+    <header className={styles.topHeader}>
+      <div className={styles.brand}>
+        <span className={styles.brandAvatar} aria-hidden>
+          <svg width="30" height="30" viewBox="0 0 30 30" fill="none">
+            <circle cx="15" cy="15" r="15" fill="var(--accent-amber)" />
+            <ellipse cx="11.2" cy="14.5" rx="1.8" ry="2.4" fill="var(--color-ink-950)" />
+            <ellipse cx="18.8" cy="14.5" rx="1.8" ry="2.4" fill="var(--color-ink-950)" />
+          </svg>
+        </span>
+        <div className={styles.brandText}>
+          <span className={styles.brandTitle}>Lumi</span>
+          <span className={styles.brandSub}>welcome checklist</span>
+        </div>
+      </div>
+
+      <div className={styles.headerRight}>
+        <div className={styles.dots} aria-label={`Step ${step + 1} of ${TOTAL_STEPS}`}>
+          {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
+            <span
+              key={i}
+              className={`${styles.dot} ${
+                i < step ? styles.dotDone : i === step ? styles.dotActive : ""
+              }`}
+              aria-hidden
+            />
+          ))}
+        </div>
+        <button className={styles.closeBtn} aria-label="Close" onClick={onClose}>
+          ✕
+        </button>
+      </div>
+    </header>
   );
 }
 
@@ -63,31 +96,54 @@ function Chip({
 
 // ── Step 00a — Welcome ────────────────────────────────────────────────────────
 
-function StepWelcome({ onNext, onClose }: { onNext: () => void; onClose: () => void }) {
+function StepWelcome({
+  onNext,
+  onSkip,
+  onClose,
+}: {
+  onNext: () => void;
+  onSkip: () => void;
+  onClose: () => void;
+}) {
   return (
     <div className={styles.stepRoot}>
-      <button className={styles.closeBtn} aria-label="Close" onClick={onClose}>✕</button>
-      <div className={styles.mascotLg} aria-hidden>
-        <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
-          <circle cx="28" cy="28" r="28" fill="var(--accent-orange)" />
-          <circle cx="20" cy="25" r="4" fill="var(--bg-canvas)" />
-          <circle cx="36" cy="25" r="4" fill="var(--bg-canvas)" />
-          <path d="M18 36 Q28 42 38 36" stroke="var(--bg-canvas)" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-        </svg>
+      <OnboardingHeader step={0} onClose={onClose} />
+
+      <h1 className={styles.welcomeHeading}>Welcome!</h1>
+
+      <div className={styles.orbitBox} aria-hidden>
+        {WELCOME_ORBIT_NODES.map((node) => (
+          <span
+            key={node.initials}
+            className={`${styles.orbitNode} ${
+              node.tone === "lilac" ? styles.orbitNodeLilac : styles.orbitNodeSage
+            }`}
+            style={{ top: node.top, left: node.left }}
+          >
+            {node.initials}
+          </span>
+        ))}
+        <div className={styles.orbitMascot}>
+          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="32" fill="var(--accent-amber)" />
+            <ellipse cx="24" cy="31" rx="3.4" ry="4.5" fill="var(--color-ink-950)" />
+            <ellipse cx="40" cy="31" rx="3.4" ry="4.5" fill="var(--color-ink-950)" />
+          </svg>
+        </div>
       </div>
-      <div className={styles.welcomeLabel}>WELCOME CHECKLIST</div>
-      <h1 className={styles.heading}>One minute to set up</h1>
-      <p className={styles.sub}>
-        Lumi helps you plan your day, focus without guilt, and find one buddy
-        from your class — when you ask.
+
+      <p className={styles.welcomeCopy}>
+        Lumi plans your day, stays quiet while you work, and finds one classmate
+        only when you ask.
       </p>
-      <p className={styles.sub} style={{ marginTop: 4 }}>
-        No feed. No streak. Anonymous until you both say yes.
+      <p className={styles.welcomeCopySub}>
+        Six quick steps, under a minute.
       </p>
-      <div className={styles.spacer} />
-      <div className={styles.btnRow}>
-        <button className={styles.btnPrimary} onClick={onNext}>
-          Start welcome checklist
+
+      <div className={styles.welcomeFooter}>
+        <button className={styles.btnSecondary} onClick={onSkip}>Skip</button>
+        <button className={styles.btnPillPrimary} onClick={onNext}>
+          Set up Lumi →
         </button>
       </div>
     </div>
@@ -117,11 +173,7 @@ function StepTags({
 
   return (
     <div className={styles.stepRoot}>
-      <button className={styles.closeBtn} aria-label="Close" onClick={onClose}>✕</button>
-      <div className={styles.stepHeader}>
-        <div className={styles.welcomeLabel}>WELCOME CHECKLIST</div>
-        <ProgressDots step={1} />
-      </div>
+      <OnboardingHeader step={1} onClose={onClose} />
       <h1 className={styles.heading}>Let's set up your profile</h1>
       <p className={styles.sub}>
         Which tags best represent you?{" "}
@@ -190,11 +242,7 @@ function StepPlans({
 }) {
   return (
     <div className={styles.stepRoot}>
-      <button className={styles.closeBtn} aria-label="Close" onClick={onClose}>✕</button>
-      <div className={styles.stepHeader}>
-        <div className={styles.welcomeLabel}>WELCOME CHECKLIST</div>
-        <ProgressDots step={2} />
-      </div>
+      <OnboardingHeader step={2} onClose={onClose} />
       <h1 className={styles.heading}>What do you want Lumi to help with?</h1>
       <p className={styles.sub}>
         Choose 1–5{" "}
@@ -220,7 +268,15 @@ function StepPlans({
 
 // ── Step 00d — How it works ───────────────────────────────────────────────────
 
-function StepHowItWorks({ onNext, onClose }: { onNext: () => void; onClose: () => void }) {
+function StepHowItWorks({
+  onNext,
+  onSkip,
+  onClose,
+}: {
+  onNext: () => void;
+  onSkip: () => void;
+  onClose: () => void;
+}) {
   const points = [
     {
       icon: "🤌",
@@ -241,11 +297,7 @@ function StepHowItWorks({ onNext, onClose }: { onNext: () => void; onClose: () =
 
   return (
     <div className={styles.stepRoot}>
-      <button className={styles.closeBtn} aria-label="Close" onClick={onClose}>✕</button>
-      <div className={styles.stepHeader}>
-        <div className={styles.welcomeLabel}>WELCOME CHECKLIST</div>
-        <ProgressDots step={3} />
-      </div>
+      <OnboardingHeader step={3} onClose={onClose} />
       <h1 className={styles.heading}>How Lumi works</h1>
       <p className={styles.sub}>Three quiet rules for the way Lumi works.</p>
 
@@ -263,6 +315,7 @@ function StepHowItWorks({ onNext, onClose }: { onNext: () => void; onClose: () =
 
       <div className={styles.spacer} />
       <div className={styles.btnRow}>
+        <button className={styles.btnSecondary} onClick={onSkip}>Skip</button>
         <button className={styles.btnPrimary} onClick={onNext}>Got it!</button>
       </div>
     </div>
@@ -271,14 +324,18 @@ function StepHowItWorks({ onNext, onClose }: { onNext: () => void; onClose: () =
 
 // ── Step 00e — Guidelines ─────────────────────────────────────────────────────
 
-function StepGuidelines({ onNext, onClose }: { onNext: () => void; onClose: () => void }) {
+function StepGuidelines({
+  onNext,
+  onSkip,
+  onClose,
+}: {
+  onNext: () => void;
+  onSkip: () => void;
+  onClose: () => void;
+}) {
   return (
     <div className={styles.stepRoot}>
-      <button className={styles.closeBtn} aria-label="Close" onClick={onClose}>✕</button>
-      <div className={styles.stepHeader}>
-        <div className={styles.welcomeLabel}>WELCOME CHECKLIST</div>
-        <ProgressDots step={4} />
-      </div>
+      <OnboardingHeader step={4} onClose={onClose} />
       <h1 className={styles.heading}>Community guidelines</h1>
       <p className={styles.sub}>The short version. Be kind, keep it quiet.</p>
 
@@ -304,6 +361,7 @@ function StepGuidelines({ onNext, onClose }: { onNext: () => void; onClose: () =
 
       <div className={styles.spacer} />
       <div className={styles.btnRow}>
+        <button className={styles.btnSecondary} onClick={onSkip}>Skip</button>
         <button className={styles.btnSecondary} onClick={() => {}}>Full guidelines</button>
         <button className={styles.btnPrimary} onClick={onNext}>Agree</button>
       </div>
@@ -319,6 +377,7 @@ function StepBook({
   onDuration,
   onQuietMode,
   onFinish,
+  onSkip,
   onClose,
 }: {
   duration: 25 | 50 | 75;
@@ -326,6 +385,7 @@ function StepBook({
   onDuration: (d: 25 | 50 | 75) => void;
   onQuietMode: (v: boolean) => void;
   onFinish: () => void;
+  onSkip: () => void;
   onClose: () => void;
 }) {
   const now = new Date();
@@ -333,11 +393,7 @@ function StepBook({
 
   return (
     <div className={styles.stepRoot}>
-      <button className={styles.closeBtn} aria-label="Close" onClick={onClose}>✕</button>
-      <div className={styles.stepHeader}>
-        <div className={styles.welcomeLabel}>WELCOME CHECKLIST</div>
-        <ProgressDots step={5} />
-      </div>
+      <OnboardingHeader step={5} onClose={onClose} />
       <h1 className={styles.heading}>Book your first quiet block</h1>
       <p className={styles.sub}>
         Your first block is yours. Pick a length, and Lumi keeps the room quiet.
@@ -385,6 +441,7 @@ function StepBook({
 
       <div className={styles.spacer} />
       <div className={styles.btnRow}>
+        <button className={styles.btnSecondary} onClick={onSkip}>Skip</button>
         <button className={styles.btnPrimary} onClick={onFinish}>Set up my day</button>
       </div>
     </div>
@@ -410,6 +467,20 @@ export default function OnboardingScreen({
   const [plans, setPlans] = useState<string[]>([]);
   const [duration, setDuration] = useState<25 | 50 | 75>(25);
   const [quietMode, setQuietMode] = useState(false);
+  const [closing, setClosing] = useState(false);
+
+  function handleClose() {
+    if (closing) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      onClose();
+      return;
+    }
+    setClosing(true);
+    setTimeout(onClose, 210);
+  }
 
   function toggleTag(t: string) {
     setTags((prev) =>
@@ -443,40 +514,43 @@ export default function OnboardingScreen({
   }
 
   return (
-    <div className={styles.root}>
-      {step === 0 && <StepWelcome onNext={next} onClose={onClose} />}
-      {step === 1 && (
-        <StepTags
-          tags={tags}
-          courseCode={courseCode}
-          onTagToggle={toggleTag}
-          onCourseChange={setCourseCode}
-          onNext={next}
-          onSkip={skip}
-          onClose={onClose}
-        />
-      )}
-      {step === 2 && (
-        <StepPlans
-          plans={plans}
-          onToggle={togglePlan}
-          onNext={next}
-          onSkip={skip}
-          onClose={onClose}
-        />
-      )}
-      {step === 3 && <StepHowItWorks onNext={next} onClose={onClose} />}
-      {step === 4 && <StepGuidelines onNext={next} onClose={onClose} />}
-      {step === 5 && (
-        <StepBook
-          duration={duration}
-          quietMode={quietMode}
-          onDuration={setDuration}
-          onQuietMode={setQuietMode}
-          onFinish={finish}
-          onClose={onClose}
-        />
-      )}
+    <div className={styles.viewport}>
+      <div className={`${styles.root} ${closing ? styles.rootClosing : ""}`}>
+        {step === 0 && <StepWelcome onNext={next} onSkip={skip} onClose={handleClose} />}
+        {step === 1 && (
+          <StepTags
+            tags={tags}
+            courseCode={courseCode}
+            onTagToggle={toggleTag}
+            onCourseChange={setCourseCode}
+            onNext={next}
+            onSkip={skip}
+            onClose={handleClose}
+          />
+        )}
+        {step === 2 && (
+          <StepPlans
+            plans={plans}
+            onToggle={togglePlan}
+            onNext={next}
+            onSkip={skip}
+            onClose={handleClose}
+          />
+        )}
+        {step === 3 && <StepHowItWorks onNext={next} onSkip={skip} onClose={handleClose} />}
+        {step === 4 && <StepGuidelines onNext={next} onSkip={skip} onClose={handleClose} />}
+        {step === 5 && (
+          <StepBook
+            duration={duration}
+            quietMode={quietMode}
+            onDuration={setDuration}
+            onQuietMode={setQuietMode}
+            onFinish={finish}
+            onSkip={finish}
+            onClose={handleClose}
+          />
+        )}
+      </div>
     </div>
   );
 }

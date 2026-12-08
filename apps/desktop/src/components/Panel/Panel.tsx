@@ -4,6 +4,7 @@ import type { PanelScreen } from "../../lib/shellState";
 import type { DemoState } from "../../lib/useDemoMode";
 import HomeScreen from "../Home/HomeScreen";
 import AskScreen from "../Ask/AskScreen";
+import FocusScreen from "../Focus/FocusScreen";
 
 type HomeTab = "today" | "calendar" | "tasks";
 
@@ -29,6 +30,7 @@ interface PanelProps {
   onClose: () => void;
   onNavigate: (screen: PanelScreen) => void;
   demo: DemoState;
+  defaultFocusDuration: 25 | 50 | 75;
 }
 
 const APP_ICONS: Array<{ id: PanelScreen | "settings" | "close"; label: string }> = [
@@ -40,7 +42,13 @@ const APP_ICONS: Array<{ id: PanelScreen | "settings" | "close"; label: string }
   { id: "close",      label: "Close"    },
 ];
 
-export default function Panel({ screen, onClose, onNavigate, demo: _demo }: PanelProps) {
+export default function Panel({
+  screen,
+  onClose,
+  onNavigate,
+  demo: _demo,
+  defaultFocusDuration,
+}: PanelProps) {
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
   /** Spec 04: tab to open on Home after an Ask suggestion lands */
@@ -82,7 +90,14 @@ export default function Panel({ screen, onClose, onNavigate, demo: _demo }: Pane
           />
         );
       case "answer":    return <ScreenPlaceholder name="Answer" />;
-      case "focus":     return <ScreenPlaceholder name="Focus" />;
+      case "focus":
+        return (
+          <FocusScreen
+            defaultDuration={defaultFocusDuration}
+            onEndGently={() => onNavigate("checkin")}
+            onComplete={() => onNavigate("checkin")}
+          />
+        );
       case "checkin":   return <ScreenPlaceholder name="Check-in" />;
       case "buddy":     return <ScreenPlaceholder name="Buddy" />;
       case "session":   return <ScreenPlaceholder name="Session" />;

@@ -113,6 +113,7 @@ export default function App() {
       onClose={() => send("ESC")}
       onNavigate={(screen: PanelScreen) => send({ type: "OPEN_SCREEN", screen })}
       demo={demo}
+      defaultFocusDuration={profile.duration}
     />
   );
 }
