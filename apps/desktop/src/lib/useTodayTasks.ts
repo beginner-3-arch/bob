@@ -130,6 +130,8 @@ export interface TodayTasksResult {
   openTaskContext: (task: Task) => void;
   /** The last task opened as context (for Answer screen) */
   activeTask: Task | null;
+  /** Reset tasks & active task back to fresh initial state */
+  resetTasks: () => void;
 }
 
 export function useTodayTasks(frozenDate: Date | null = null): TodayTasksResult {
@@ -208,5 +210,10 @@ export function useTodayTasks(frozenDate: Date | null = null): TodayTasksResult 
 
   const dueTonightCount = open.filter((t) => isDueTonight(t, effectiveNow)).length;
 
-  return { tasks: open, allTasks: taskList, doneCount, totalCount, dueTonightCount, toggleDone, markDone, deferToTomorrow, openTaskContext, activeTask };
+  const resetTasks = useCallback(() => {
+    setTaskList(createSeedTasks(todayISO));
+    setActiveTask(null);
+  }, [todayISO]);
+
+  return { tasks: open, allTasks: taskList, doneCount, totalCount, dueTonightCount, toggleDone, markDone, deferToTomorrow, openTaskContext, activeTask, resetTasks };
 }

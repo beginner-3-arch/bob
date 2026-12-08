@@ -9,7 +9,7 @@
 /** Visible notch sub-state (spec 11) */
 export type NotchMode = "minimized" | "compact";
 
-/** Active full-screen panel (spec 03–08) */
+/** Active full-screen panel (spec 03–08, spec 12) */
 export type PanelScreen =
   | "home"
   | "ask"
@@ -19,7 +19,10 @@ export type PanelScreen =
   | "buddy"
   | "session"
   | "done"
-  | "onboarding";
+  | "onboarding"
+  | "settings"
+  | "profile"
+  | "delete";
 
 export type ShellState =
   | { mode: "idle";      notch: NotchMode; lastScreen: PanelScreen }

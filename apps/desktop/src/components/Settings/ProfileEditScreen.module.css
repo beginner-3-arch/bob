@@ -1,0 +1,214 @@
+/* ProfileEditScreen — Spec 12 §Profile edit (screen 30) */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 16px 8px;
+}
+
+/* ---- Header ---------------------------------------------------- */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 4px;
+  flex-shrink: 0;
+}
+
+.backBtn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 14px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  transition: background 100ms;
+}
+
+.backBtn:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.headerTitle {
+  font: 600 13px/1 var(--font-sans);
+  color: var(--text-primary);
+}
+
+/* ---- Field label ---------------------------------------------- */
+.fieldLabel {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin: 10px 0 4px;
+}
+
+/* ---- Text input ----------------------------------------------- */
+.input {
+  width: 100%;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: 400 13px/1 var(--font-sans);
+  padding: 7px 10px;
+  outline: none;
+  transition: border-color 100ms;
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.input:focus {
+  border-color: var(--accent-lamp);
+}
+
+/* ---- Chip grid ----------------------------------------------- */
+.chipGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  font: 400 12px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms, color 100ms, border-color 100ms;
+}
+
+.chip:hover {
+  border-color: var(--accent-lamp);
+  color: var(--text-primary);
+}
+
+.chipSelected {
+  background: color-mix(in srgb, var(--accent-lamp) 18%, transparent);
+  border-color: var(--accent-lamp);
+  color: var(--text-primary);
+}
+
+.chipCheck {
+  font-size: 10px;
+  color: var(--accent-lamp);
+}
+
+/* ---- Chip nudge ----------------------------------------------- */
+.chipNudge {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+/* ---- Visible summary ------------------------------------------ */
+.visibleBox {
+  background: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  margin: 8px 0 4px;
+}
+
+.visibleLabel {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.visibleRow {
+  font: 400 11px/1.4 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+/* ---- Note ----------------------------------------------------- */
+.note {
+  font: 400 11px/1.4 var(--font-sans);
+  color: var(--text-muted);
+  margin: 4px 0 8px;
+}
+
+/* ---- Footer buttons ------------------------------------------- */
+.footer {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0 4px;
+  flex-shrink: 0;
+}
+
+.btnSecondary {
+  flex: 1;
+  padding: 8px 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms, color 100ms;
+}
+
+.btnSecondary:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.btnPrimary {
+  flex: 2;
+  padding: 8px 0;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--accent-lamp);
+  color: var(--bg-canvas);
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: opacity 100ms;
+}
+
+.btnPrimary:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- Toast ---------------------------------------------------- */
+.toast {
+  position: absolute;
+  bottom: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-raised);
+  border: 1px solid color-mix(in srgb, var(--accent-lamp) 45%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 5px 14px;
+  font: 500 12px/1.2 var(--font-sans);
+  color: var(--accent-lamp-text);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 10;
+  animation: fadeInUp 150ms ease;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}

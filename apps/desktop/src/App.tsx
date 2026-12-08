@@ -6,6 +6,7 @@ import { useTodayTasks } from "./lib/useTodayTasks";
 import { useProfile, clearProfile } from "./lib/useProfile";
 import { useFocusTimer, formatMMSS } from "./lib/useFocusTimer";
 import { setPanelSize, setFinishSetupVisible } from "./lib/tauriBridge";
+import { clearAllData } from "./lib/useSettings";
 import NotchBar from "./components/NotchBar/NotchBar";
 import Listening from "./components/Listening/Listening";
 import Panel from "./components/Panel/Panel";
@@ -17,8 +18,8 @@ export default function App() {
   const { state, send, openScreen, startHold, endHold, cancelHold } = useShell();
   const demo = useDemoMode();
   const todayTasks = useTodayTasks(demo.frozenDate);
-  const { tasks, activeTask, doneCount, totalCount, dueTonightCount } = todayTasks;
-  const { profile, updateProfile, isOnboarded, setupPending } = useProfile();
+  const { tasks, activeTask, doneCount, totalCount, dueTonightCount, resetTasks } = todayTasks;
+  const { profile, updateProfile, resetProfile, isOnboarded, setupPending } = useProfile();
 
   // Track the last home tab seen in the panel — updated when Panel navigates
   const [lastHomeTab, setLastHomeTab] = useState<"today" | "tasks" | "calendar">(() => {
@@ -32,6 +33,15 @@ export default function App() {
   const handleFocusComplete = useCallback(() => {
     openScreen("checkin");
   }, [openScreen]);
+
+  // Handle delete all data → clear local tables/storage and reset to onboarding
+  const handleDeleteAll = useCallback(() => {
+    clearAllData();
+    resetProfile();
+    resetTasks();
+    setLastHomeTab("today");
+    openScreen("onboarding");
+  }, [resetProfile, resetTasks, openScreen]);
 
   const focusTimer = useFocusTimer(profile.duration, handleFocusComplete);
 
@@ -178,6 +188,24 @@ export default function App() {
           sub: activeTask ? `${activeTask.course} · ${activeTask.title}` : "how did it go?",
           dueDot: hasDueTonight,
         };
+      case "settings":
+        return {
+          title: "Lumi · settings",
+          sub: "privacy & profile",
+          dueDot: hasDueTonight,
+        };
+      case "profile":
+        return {
+          title: "Lumi · profile",
+          sub: "edit your profile",
+          dueDot: hasDueTonight,
+        };
+      case "delete":
+        return {
+          title: "Lumi · delete data",
+          sub: "are you sure?",
+          dueDot: hasDueTonight,
+        };
       default:
         return {
           title: "Lumi · today",
@@ -265,6 +293,9 @@ export default function App() {
       hobbyTag={profile.tags[0] ?? ""}
       personaTags={profile.tags}
       personaPlans={profile.plans}
+      profile={profile}
+      onUpdateProfile={updateProfile}
+      onDeleteAll={handleDeleteAll}
     />
   );
 }

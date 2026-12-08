@@ -82,17 +82,25 @@ export function useShortcuts({ send, openScreen, isPanel, startHold, endHold }: 
     return () => { unlisten?.(); };
   }, [send, openScreen, isPanel]);
 
-  // Tauri event: "open-screen" emitted by tray menu items (Finish setup)
+  // Tauri event: "open-screen" and "tray:settings" emitted by tray menu items
   useEffect(() => {
     if (!isTauri()) return;
 
-    let unlisten: (() => void) | undefined;
+    let unlistenScreen: (() => void) | undefined;
+    let unlistenTraySettings: (() => void) | undefined;
 
     listen<string>("open-screen", (event) => {
       openScreen(event.payload as PanelScreen);
-    }).then((fn) => { unlisten = fn; }).catch(console.error);
+    }).then((fn) => { unlistenScreen = fn; }).catch(console.error);
 
-    return () => { unlisten?.(); };
+    listen<void>("tray:settings", () => {
+      openScreen("settings");
+    }).then((fn) => { unlistenTraySettings = fn; }).catch(console.error);
+
+    return () => {
+      unlistenScreen?.();
+      unlistenTraySettings?.();
+    };
   }, [openScreen]);
 
   // Tauri event: "reset-onboarding" emitted by dev tray item

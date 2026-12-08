@@ -528,6 +528,95 @@ fn clear_hint_memory_db<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     Ok(())
 }
 
+// ── Spec 12: settings SQLite (migration 003) & clearAllData ──────────────────
+
+fn ensure_settings_table(conn: &rusqlite::Connection) -> Result<(), rusqlite::Error> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );"
+    )
+}
+
+#[tauri::command]
+fn load_settings(app: AppHandle) -> Result<std::collections::HashMap<String, String>, String> {
+    let path = db_path(&app)?;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let conn = rusqlite::Connection::open(&path).map_err(|e| e.to_string())?;
+    ensure_settings_table(&conn).map_err(|e| e.to_string())?;
+    let mut stmt = conn
+        .prepare("SELECT key, value FROM settings")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(rusqlite::params![], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut map = std::collections::HashMap::new();
+    for r in rows {
+        if let Ok((k, v)) = r {
+            map.insert(k, v);
+        }
+    }
+    Ok(map)
+}
+
+#[tauri::command]
+fn save_setting(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    let path = db_path(&app)?;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let conn = rusqlite::Connection::open(&path).map_err(|e| e.to_string())?;
+    ensure_settings_table(&conn).map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        rusqlite::params![key, value],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn clear_all_data(app: AppHandle) -> Result<(), String> {
+    let path = db_path(&app)?;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let conn = rusqlite::Connection::open(&path).map_err(|e| e.to_string())?;
+    ensure_settings_table(&conn).map_err(|e| e.to_string())?;
+    ensure_and_prune_hint_memory(&conn).map_err(|e| e.to_string())?;
+
+    let tables = [
+        "checkin",
+        "focus_session",
+        "task",
+        "day_record",
+        "hint_memory",
+        "settings",
+        "profile",
+    ];
+    for table in tables {
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+                rusqlite::params![table],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+        if exists {
+            conn.execute(&format!("DELETE FROM {table}"), rusqlite::params![])
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 /// Save a compact memory pattern. Fire-and-forget; failures are non-fatal.
 fn save_hint_memory(app: &AppHandle, intent: &str, latency_ms: u64, retry_count: u8) {
     // We call sqlite directly with rusqlite — avoids async plugin for a one-line insert.
@@ -692,6 +781,7 @@ async fn llm_hint(
 fn setup_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
     let open_item        = MenuItem::with_id(app, "open",              "Open",                  true, None::<&str>)?;
     let finish_item      = MenuItem::with_id(app, "finish_setup",      "Finish setup",          true, None::<&str>)?;
+    let settings_item    = MenuItem::with_id(app, "settings",          "Settings",              true, None::<&str>)?;
     let sep              = PredefinedMenuItem::separator(app)?;
     let clear_mem_item   = MenuItem::with_id(app, "clear_lumi_memory", "Clear Lumi memory",     true, None::<&str>)?;
     let sep2             = PredefinedMenuItem::separator(app)?;
@@ -705,6 +795,7 @@ fn setup_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[
         &open_item,
         &finish_item,
+        &settings_item,
         &sep,
         &clear_mem_item,
         &sep2,
@@ -716,6 +807,7 @@ fn setup_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[
         &open_item,
         &finish_item,
+        &settings_item,
         &sep,
         &clear_mem_item,
         &sep2,
@@ -748,6 +840,11 @@ fn setup_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
             "finish_setup" => {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.emit("open-screen", "onboarding");
+                }
+            }
+            "settings" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.emit("open-screen", "settings");
                 }
             }
             "clear_lumi_memory" => {
@@ -832,6 +929,9 @@ pub fn run() {
             set_finish_setup_visible,
             llm_hint,
             clear_lumi_memory,
+            load_settings,
+            save_setting,
+            clear_all_data,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

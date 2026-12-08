@@ -49,3 +49,40 @@ export async function setFinishSetupVisible(visible: boolean): Promise<void> {
     console.warn("[tauri] set_finish_setup_visible failed:", e);
   }
 }
+
+/**
+ * Load persisted settings map from SQLite (migration 003).
+ */
+export async function loadSettingsFromDb(): Promise<Record<string, string> | null> {
+  if (!isTauri()) return null;
+  try {
+    return await invoke<Record<string, string>>("load_settings");
+  } catch (e) {
+    console.warn("[tauri] load_settings failed:", e);
+    return null;
+  }
+}
+
+/**
+ * Persist a single key/value pair into SQLite settings table (migration 003).
+ */
+export async function saveSettingToDb(key: string, value: string): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke<void>("save_setting", { key, value });
+  } catch (e) {
+    console.warn("[tauri] save_setting failed:", e);
+  }
+}
+
+/**
+ * Clear all local SQLite tables (settings, hint_memory, etc.).
+ */
+export async function clearAllDataInDb(): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke<void>("clear_all_data");
+  } catch (e) {
+    console.warn("[tauri] clear_all_data failed:", e);
+  }
+}

@@ -36,11 +36,7 @@ function generateAnonId(): string {
   });
 }
 
-function loadProfile(): Profile {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as Profile;
-  } catch {}
+function createEmptyProfile(): Profile {
   return {
     anon_id: generateAnonId(),
     course_code: "",
@@ -51,6 +47,14 @@ function loadProfile(): Profile {
     onboarded_at: null,
     setup_step: 0,
   };
+}
+
+function loadProfile(): Profile {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw) as Profile;
+  } catch {}
+  return createEmptyProfile();
 }
 
 function saveProfile(p: Profile) {
@@ -72,11 +76,16 @@ export function useProfile() {
     });
   }, []);
 
+  const resetProfile = useCallback(() => {
+    clearProfile();
+    setProfileState(createEmptyProfile());
+  }, []);
+
   /** True when onboarding has been fully completed */
   const isOnboarded = profile.onboarded_at !== null;
 
   /** True when started but not finished */
   const setupPending = !isOnboarded && profile.setup_step > 0;
 
-  return { profile, updateProfile, isOnboarded, setupPending };
+  return { profile, updateProfile, resetProfile, isOnboarded, setupPending };
 }

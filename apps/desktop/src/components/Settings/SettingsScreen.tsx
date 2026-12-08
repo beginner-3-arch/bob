@@ -1,0 +1,119 @@
+/**
+ * SettingsScreen — Spec 12 §Settings (screen 24)
+ *
+ * Sections:
+ *   CONTROLS — 3 toggles (read_screen, quiet_focus, deadline_nudges)
+ *   YOUR DATA — Your profile → ProfileEdit, Delete data → DeleteData (danger)
+ *
+ * No tabs, no composer. Footer: "Everything stays on this Mac. Nothing is posted."
+ */
+import styles from "./SettingsScreen.module.css";
+import type { Settings } from "../../lib/useSettings";
+
+interface SettingsScreenProps {
+  settings: Settings;
+  onToggle: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  onOpenProfile: () => void;
+  onOpenDelete: () => void;
+}
+
+export default function SettingsScreen({
+  settings,
+  onToggle,
+  onOpenProfile,
+  onOpenDelete,
+}: SettingsScreenProps) {
+  return (
+    <div className={styles.root}>
+      <div className={styles.scroll}>
+
+        {/* ── CONTROLS ───────────────────────────────────────────── */}
+        <div className={styles.sectionLabel}>Controls</div>
+
+        <div className={styles.row}>
+          <div className={styles.rowText}>
+            <span className={styles.rowLabel}>Read my screen</span>
+            <span className={styles.rowSub}>only when you ask</span>
+          </div>
+          <input
+            type="checkbox"
+            role="switch"
+            className={styles.toggle}
+            checked={settings.read_screen}
+            aria-label="Read my screen"
+            onChange={(e) => onToggle("read_screen", e.target.checked)}
+          />
+        </div>
+
+        <div className={styles.row}>
+          <div className={styles.rowText}>
+            <span className={styles.rowLabel}>Quiet while I focus</span>
+            <span className={styles.rowSub}>no chat, no badge</span>
+          </div>
+          <input
+            type="checkbox"
+            role="switch"
+            className={styles.toggle}
+            checked={settings.quiet_focus}
+            aria-label="Quiet while I focus"
+            onChange={(e) => onToggle("quiet_focus", e.target.checked)}
+          />
+        </div>
+
+        <div className={styles.row}>
+          <div className={styles.rowText}>
+            <span className={styles.rowLabel}>Deadline nudges</span>
+            <span className={styles.rowSub}>one, two hours before</span>
+          </div>
+          <input
+            type="checkbox"
+            role="switch"
+            className={styles.toggle}
+            checked={settings.deadline_nudges}
+            aria-label="Deadline nudges"
+            onChange={(e) => onToggle("deadline_nudges", e.target.checked)}
+          />
+        </div>
+
+        {/* ── YOUR DATA ──────────────────────────────────────────── */}
+        <div className={styles.sectionLabel}>Your Data</div>
+
+        <div className={styles.row}>
+          <div className={styles.rowText}>
+            <span className={styles.rowLabel}>Your profile</span>
+            <span className={styles.rowSub}>what matches see</span>
+          </div>
+          <button
+            type="button"
+            className={styles.rowAction}
+            onClick={onOpenProfile}
+            aria-label="Open profile editor"
+          >
+            Edit <span className={styles.rowChevron}>›</span>
+          </button>
+        </div>
+
+        <div className={styles.row}>
+          <div className={styles.rowText}>
+            <span className={styles.rowLabel}>Delete data</span>
+            <span className={styles.rowSub}>tasks, chat and profile</span>
+          </div>
+          <button
+            type="button"
+            className={`${styles.rowAction} ${styles.rowActionDanger}`}
+            onClick={onOpenDelete}
+            aria-label="Delete all data"
+          >
+            Delete <span className={styles.rowChevron}>›</span>
+          </button>
+        </div>
+
+        {/* ── Footer ─────────────────────────────────────────────── */}
+        <p className={styles.footer}>
+          Everything stays on this Mac. Nothing is posted.
+        </p>
+
+      </div>
+    </div>
+  );
+}

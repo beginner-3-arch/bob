@@ -1,0 +1,139 @@
+/* SettingsScreen — Spec 12 · Settings · Privacy */
+/* Panel body is 218px tall; no tabs, no composer */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 16px 8px;
+}
+
+/* ---- Section header -------------------------------------------- */
+.sectionLabel {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  padding: 10px 0 4px;
+}
+
+/* ---- Row ------------------------------------------------------- */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rowLabel {
+  font: 500 13px/1.2 var(--font-sans);
+  color: var(--text-primary);
+}
+
+.rowSub {
+  font: 400 11px/1.2 var(--font-sans);
+  color: var(--text-muted);
+}
+
+/* ---- Toggle ---------------------------------------------------- */
+.toggle {
+  position: relative;
+  flex-shrink: 0;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  background: var(--bg-raised);
+  transition: background 150ms;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+}
+
+.toggle:checked {
+  background: var(--accent-lamp);
+}
+
+.toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform 150ms, background 150ms;
+}
+
+.toggle:checked::after {
+  transform: translateX(16px);
+  background: var(--bg-canvas);
+}
+
+/* ---- Chevron link row ------------------------------------------ */
+.rowChevron {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.rowAction {
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font: 500 12px/1 var(--font-sans);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  transition: background 100ms, color 100ms;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rowAction:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.rowActionDanger {
+  color: var(--danger);
+}
+
+.rowActionDanger:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+/* ---- Footer note ----------------------------------------------- */
+.footer {
+  padding: 8px 0 4px;
+  font: 400 11px/1.4 var(--font-sans);
+  color: var(--text-muted);
+  text-align: center;
+}

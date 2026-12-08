@@ -14,6 +14,11 @@ import BuddyScreen from "../Buddy/BuddyScreen";
 import HuddleScreen from "../Huddle/HuddleScreen";
 import { saveDayRecord } from "../../lib/dayRecord";
 import { detectQuestionLang } from "../../lib/useHintEngine";
+import SettingsScreen from "../Settings/SettingsScreen";
+import ProfileEditScreen, { type ProfileEditValues } from "../Settings/ProfileEditScreen";
+import DeleteDataScreen from "../Settings/DeleteDataScreen";
+import { useSettings } from "../../lib/useSettings";
+import type { Profile } from "../../lib/useProfile";
 
 const SERVER_BASE = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
 
@@ -53,6 +58,12 @@ interface PanelProps {
   /** Spec 10 adaptive persona — forwarded to AnswerScreen / llm_hint */
   personaTags?: string[];
   personaPlans?: string[];
+  /** Spec 12: profile object for profile editing */
+  profile: Profile;
+  /** Spec 12: callback to update profile fields */
+  onUpdateProfile: (patch: Partial<Profile>) => void;
+  /** Spec 12: callback when delete confirmed — clears all data and returns to onboarding */
+  onDeleteAll: () => void;
 }
 
 // Buddy is intentionally excluded from global nav — spec 07 AC #1:
@@ -78,7 +89,11 @@ export default function Panel({
   hobbyTag,
   personaTags = [],
   personaPlans = [],
+  profile,
+  onUpdateProfile,
+  onDeleteAll,
 }: PanelProps) {
+  const { settings, saveSetting } = useSettings();
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
   /** Spec 05: last submitted question (for Answer screen) */
@@ -90,6 +105,13 @@ export default function Panel({
   /** Spec 07/08: track unanswered async questions across screen transitions */
   const [pendingQuestionIds, setPendingQuestionIds] = useState<string[]>([]);
   const [asyncToast, setAsyncToast] = useState<string | null>(null);
+  const [profileToast, setProfileToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!profileToast) return;
+    const t = setTimeout(() => setProfileToast(null), 2200);
+    return () => clearTimeout(t);
+  }, [profileToast]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
@@ -331,7 +353,42 @@ export default function Panel({
             }}
           />
         );
-      case "onboarding":return <ScreenPlaceholder name="Onboarding" />;
+      case "settings":
+        return (
+          <SettingsScreen
+            settings={settings}
+            onToggle={saveSetting}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenDelete={() => navigateTo("delete")}
+          />
+        );
+      case "profile":
+        return (
+          <ProfileEditScreen
+            profile={profile}
+            firstName={settings.first_name}
+            onSave={(values: ProfileEditValues) => {
+              onUpdateProfile({
+                course_code: values.courseCode,
+                tags: values.tags,
+              });
+              // first_name lives in settings table per spec 12
+              saveSetting("first_name", values.firstName);
+              setProfileToast("Profile updated");
+              navigateTo("settings");
+            }}
+            onCancel={() => navigateTo("settings")}
+          />
+        );
+      case "delete":
+        return (
+          <DeleteDataScreen
+            onKeep={() => navigateTo("settings")}
+            onConfirmDelete={onDeleteAll}
+          />
+        );
+      case "onboarding":
+        return <ScreenPlaceholder name="Onboarding" />;
     }
   }
 
@@ -364,6 +421,7 @@ export default function Panel({
                 aria-label={icon.label}
                 onClick={() => {
                   if (icon.id === "close") onClose();
+                  else if (icon.label === "Settings") navigateTo("settings");
                   else if (icon.label === "Calendar") handleSwitchTab("calendar");
                   else if (icon.label === "Tasks") handleSwitchTab("tasks");
                   else if (icon.id !== "settings") navigateTo(icon.id as PanelScreen);
@@ -384,6 +442,11 @@ export default function Panel({
         {/* Body — flex fill between top bar and bottom bar */}
         <main className={styles.body}>
           {renderScreen()}
+          {profileToast && (
+            <div className={styles.profileToast} role="status" aria-live="polite">
+              {profileToast}
+            </div>
+          )}
           {asyncToast && screen !== "buddy" && (
             <div className={styles.asyncToast} role="status" aria-live="polite">
               <span className={styles.asyncToastText}>{asyncToast}</span>
