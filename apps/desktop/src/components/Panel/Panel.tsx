@@ -2,11 +2,15 @@ import { useState, useCallback } from "react";
 import styles from "./Panel.module.css";
 import type { PanelScreen } from "../../lib/shellState";
 import type { DemoState } from "../../lib/useDemoMode";
-import type { TodayTasksResult } from "../../lib/useTodayTasks";
+import { toLocalISO, type Task, type TodayTasksResult } from "../../lib/useTodayTasks";
+import type { FocusTimerController } from "../../lib/useFocusTimer";
 import HomeScreen from "../Home/HomeScreen";
 import AskScreen from "../Ask/AskScreen";
 import FocusScreen from "../Focus/FocusScreen";
 import AnswerScreen from "../Answer/AnswerScreen";
+import CheckinScreen from "../Checkin/CheckinScreen";
+import DoneScreen from "../Done/DoneScreen";
+import { saveDayRecord } from "../../lib/dayRecord";
 
 type HomeTab = "today" | "calendar" | "tasks";
 
@@ -34,6 +38,7 @@ interface PanelProps {
   demo: DemoState;
   todayTasks: TodayTasksResult;
   defaultFocusDuration: 25 | 50 | 75;
+  focusTimer: FocusTimerController;
 }
 
 const APP_ICONS: Array<{ id: PanelScreen | "settings" | "close"; label: string }> = [
@@ -52,15 +57,17 @@ export default function Panel({
   demo,
   todayTasks,
   defaultFocusDuration,
+  focusTimer,
 }: PanelProps) {
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
   /** Spec 05: last submitted question (for Answer screen) */
   const [activeQuestion, setActiveQuestion] = useState<string>("");
-  /** Active task passed to AnswerScreen for context + hint engine */
-  const [activeTask, setActiveTask] = useState<import("../../lib/useTodayTasks").Task | null>(null);
   /** Spec 04: tab to open on Home after an Ask suggestion lands */
   const [pendingTab, setPendingTab] = useState<HomeTab | undefined>(undefined);
+
+  const activeTask = todayTasks.activeTask;
+  const dateISO = toLocalISO(demo.frozenDate ?? new Date());
 
   const navigateTo = useCallback((nextScreen: PanelScreen) => {
     if (nextScreen !== "home") {
@@ -74,11 +81,11 @@ export default function Panel({
     navigateTo("ask");
   }
 
-  const handleOpenTask = useCallback((task: import("../../lib/useTodayTasks").Task) => {
-    setActiveTask(task);
+  const handleOpenTask = useCallback((task: Task) => {
+    todayTasks.openTaskContext(task);
     setActiveQuestion(`Tell me about ${task.course} · ${task.title}`);
     navigateTo("answer");
-  }, [navigateTo]);
+  }, [todayTasks, navigateTo]);
 
   function handleAskSubmit(question: string) {
     setActiveQuestion(question);
@@ -89,6 +96,38 @@ export default function Panel({
     setPendingTab(tab);
     onNavigate("home");
   }
+
+  // ---- Check-in handlers ---------------------------------------------------
+
+  const handleCheckinDone = useCallback(() => {
+    if (activeTask) {
+      todayTasks.markDone(activeTask.id);
+    }
+    navigateTo("done");
+  }, [activeTask, todayTasks, navigateTo]);
+
+  const handleCheckinStuck = useCallback(() => {
+    // S8.b2 → back to Answer for next hint
+    navigateTo("answer");
+  }, [navigateTo]);
+
+  const handleCheckinBreak = useCallback(() => {
+    // S8.b3 → close panel (back to home/idle)
+    navigateTo("home");
+    onClose();
+  }, [navigateTo, onClose]);
+
+  const handleCheckinIgnored = useCallback(() => {
+    // After 60 s of no interaction — silently close panel
+    navigateTo("home");
+    onClose();
+  }, [navigateTo, onClose]);
+
+  // ---- Done screen handlers ------------------------------------------------
+
+  const handleNoteChange = useCallback((taskId: string, note: string) => {
+    saveDayRecord(taskId, note, dateISO);
+  }, [dateISO]);
 
   function renderScreen() {
     switch (screen) {
@@ -119,7 +158,10 @@ export default function Panel({
             question={activeQuestion}
             task={activeTask}
             scripted={demo.active}
-            onStartFocus={() => navigateTo("focus")}
+            onStartFocus={() => {
+              focusTimer.start(defaultFocusDuration);
+              navigateTo("focus");
+            }}
             onFindBuddy={() => navigateTo("buddy")}
             onSwitchTab={handleSwitchTab}
           />
@@ -127,16 +169,51 @@ export default function Panel({
       case "focus":
         return (
           <FocusScreen
-            defaultDuration={defaultFocusDuration}
+            remainingMs={focusTimer.remainingMs}
+            paused={focusTimer.paused}
+            showStillThere={focusTimer.showStillThere}
             taskLabel={activeTask ? `${activeTask.course} · ${activeTask.title} · deep work` : undefined}
-            onEndGently={() => onNavigate("checkin")}
-            onComplete={() => onNavigate("checkin")}
+            onTogglePause={focusTimer.togglePause}
+            onRestart={focusTimer.restart}
+            onEndGently={() => {
+              focusTimer.stop();
+              navigateTo("checkin");
+            }}
+            onDeferToTomorrow={activeTask ? () => {
+              focusTimer.stop();
+              todayTasks.deferToTomorrow(activeTask.id);
+              navigateTo("home");
+            } : undefined}
           />
         );
-      case "checkin":   return <ScreenPlaceholder name="Check-in" />;
+      case "checkin":
+        return (
+          <CheckinScreen
+            taskLabel={activeTask ? `${activeTask.course} · ${activeTask.title}` : undefined}
+            taskId={activeTask?.id}
+            dateISO={dateISO}
+            onDone={handleCheckinDone}
+            onStuck={handleCheckinStuck}
+            onBreak={handleCheckinBreak}
+            onIgnored={handleCheckinIgnored}
+          />
+        );
+      case "done":
+        return (
+          <DoneScreen
+            tasks={todayTasks.allTasks.filter(
+              (t) => t.planned_day === dateISO && t.state !== "deferred"
+            )}
+            doneCount={todayTasks.doneCount}
+            totalCount={todayTasks.totalCount}
+            dateISO={dateISO}
+            onBackToLumi={onClose}
+            onToggleDone={todayTasks.toggleDone}
+            onNoteChange={handleNoteChange}
+          />
+        );
       case "buddy":     return <ScreenPlaceholder name="Buddy" />;
       case "session":   return <ScreenPlaceholder name="Session" />;
-      case "done":      return <ScreenPlaceholder name="Done" />;
       case "onboarding":return <ScreenPlaceholder name="Onboarding" />;
     }
   }

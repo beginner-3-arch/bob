@@ -83,6 +83,17 @@ export default function NotchBar({
             <button
               className={styles.action}
               onPointerDown={(e) => e.stopPropagation()} // don't trigger hold
+              onPointerUp={(e) => e.stopPropagation()}   // don't trigger endHold/CLICK
+              onKeyDown={(e) => {
+                if (e.code === "Space" || e.code === "Enter") {
+                  e.stopPropagation();
+                }
+              }}
+              onKeyUp={(e) => {
+                if (e.code === "Space" || e.code === "Enter") {
+                  e.stopPropagation();
+                }
+              }}
               onClick={(e) => {
                 e.stopPropagation();
                 context.action?.onClick();

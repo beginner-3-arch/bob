@@ -1,0 +1,80 @@
+/* CheckinScreen — Spec 06 */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 20px;
+  padding: 16px 24px;
+}
+
+.taskLabel {
+  font: 500 11px/1.3 var(--font-sans);
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+.question {
+  font: 600 17px/1.3 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.answers {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Base answer button */
+.answer {
+  height: 36px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms, border-color 100ms, color 100ms;
+  white-space: nowrap;
+}
+
+.answer:hover {
+  background: var(--bg-raised);
+}
+
+/* "Done" gets an accent fill */
+.answerDone {
+  background: var(--accent-lamp);
+  border-color: var(--accent-lamp);
+  color: var(--on-accent);
+}
+
+.answerDone:hover {
+  opacity: 0.88;
+  background: var(--accent-lamp);
+}
+
+/* "Stuck" is secondary */
+.answerStuck {
+  background: var(--bg-surface);
+}
+
+/* "Need a break" is ghost */
+.answerBreak {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.answerBreak:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border-color: transparent;
+}

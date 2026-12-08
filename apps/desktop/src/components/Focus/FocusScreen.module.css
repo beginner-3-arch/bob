@@ -1,4 +1,5 @@
 .root {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6,6 +7,7 @@
   height: 100%;
   gap: 12px;
   padding: 16px 24px;
+  overflow: hidden;
 }
 
 .taskLabel {
@@ -57,4 +59,39 @@
 .btnGhost:hover {
   color: var(--text-primary);
   background: var(--bg-surface);
+}
+
+/* ---- F4 "Still there?" overlay ----------------------------------- */
+
+.stillThereOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: color-mix(in srgb, var(--bg-canvas) 94%, transparent);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  z-index: 10;
+  border-radius: inherit;
+  animation: fadeIn 200ms ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.stillThereText {
+  font: 600 15px/1 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.stillThereActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }

@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useCallback } from "react";
 import { useShell } from "./lib/useShell";
 import { useShortcuts } from "./lib/useShortcuts";
 import { useDemoMode } from "./lib/useDemoMode";
 import { useTodayTasks } from "./lib/useTodayTasks";
 import { useProfile, clearProfile } from "./lib/useProfile";
+import { useFocusTimer, formatMMSS } from "./lib/useFocusTimer";
 import { setPanelSize, setFinishSetupVisible } from "./lib/tauriBridge";
 import NotchBar from "./components/NotchBar/NotchBar";
 import Listening from "./components/Listening/Listening";
@@ -16,8 +17,14 @@ export default function App() {
   const { state, send, openScreen, startHold, endHold } = useShell();
   const demo = useDemoMode();
   const todayTasks = useTodayTasks(demo.frozenDate);
-  const { tasks, doneCount, totalCount, dueTonightCount } = todayTasks;
+  const { tasks, activeTask, doneCount, totalCount, dueTonightCount } = todayTasks;
   const { profile, updateProfile, isOnboarded, setupPending } = useProfile();
+
+  const handleFocusComplete = useCallback(() => {
+    openScreen("checkin");
+  }, [openScreen]);
+
+  const focusTimer = useFocusTimer(profile.duration, handleFocusComplete);
 
   const isPanel = state.mode === "panel";
 
@@ -43,6 +50,16 @@ export default function App() {
     void setFinishSetupVisible(!isOnboarded);
   }, [isOnboarded]);
 
+  // Start focus timer if entering focus directly while inactive;
+  // stop it if navigating to another panel screen (idle collapse preserves it).
+  useEffect(() => {
+    if (state.mode === "panel" && state.screen === "focus" && !focusTimer.active) {
+      focusTimer.start(profile.duration);
+    } else if (state.mode === "panel" && state.screen !== "focus" && focusTimer.active) {
+      focusTimer.stop();
+    }
+  }, [state, focusTimer.active, focusTimer.start, focusTimer.stop, profile.duration]);
+
   // Build notch compact summary — spec 03: "X of Y · Z due 23:59"
   const openCount = tasks.filter((t) => t.state !== "done").length;
   const notchTitle = totalCount > 0
@@ -54,10 +71,18 @@ export default function App() {
       ? `${openCount} open`
       : "nothing due · hold to start";
 
+  // Spec 06: when idle and lastScreen was focus, show timer + pause/resume in notch
+  const showFocusNotch =
+    state.mode === "idle" &&
+    state.lastScreen === "focus" &&
+    focusTimer.active;
+
+  const focusNotchTitle = `${formatMMSS(focusTimer.remainingMs)} · ${focusTimer.paused ? "▶" : "❚❚"}`;
+  const focusNotchSub = activeTask
+    ? `${activeTask.course} · ${activeTask.title}`
+    : "deep work";
+
   // ---- Onboarding overlay (bypasses panel shell) -------------------------
-  //
-  // Show when: panel mode + screen === "onboarding" (tray Finish setup)
-  // OR: app just launched and profile not yet complete
   const showOnboarding =
     state.mode === "panel" && state.screen === "onboarding";
 
@@ -87,9 +112,15 @@ export default function App() {
       <NotchBar
         mode={state.notch}
         context={{
-          title: notchTitle,
-          sub: notchSub,
-          dueDot: dueTonightCount > 0,
+          title: showFocusNotch ? focusNotchTitle : notchTitle,
+          sub: showFocusNotch ? focusNotchSub : notchSub,
+          dueDot: !showFocusNotch && dueTonightCount > 0,
+          action: showFocusNotch
+            ? {
+                label: focusTimer.paused ? "Resume" : "Pause",
+                onClick: focusTimer.togglePause,
+              }
+            : undefined,
         }}
         onMouseEnter={() => send("MOUSE_ENTER")}
         onMouseLeave={() => send("MOUSE_LEAVE")}
@@ -116,6 +147,7 @@ export default function App() {
       demo={demo}
       todayTasks={todayTasks}
       defaultFocusDuration={profile.duration}
+      focusTimer={focusTimer}
     />
   );
 }

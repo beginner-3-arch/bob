@@ -122,6 +122,8 @@ export interface TodayTasksResult {
   dueTonightCount: number;
   /** Toggle a task between open ↔ done */
   toggleDone: (id: string) => void;
+  /** Mark a task as done (idempotent) */
+  markDone: (id: string) => void;
   /** Defer a task to tomorrow (quiet-roll, no guilt) */
   deferToTomorrow: (id: string) => void;
   /** Store the task as the active context for Answer screen */
@@ -170,6 +172,16 @@ export function useTodayTasks(frozenDate: Date | null = null): TodayTasksResult 
     );
   }, []);
 
+  const markDone = useCallback((id: string) => {
+    setTaskList((prev) =>
+      prev.map((t) =>
+        t.id === id && t.state !== "done"
+          ? { ...t, state: "done" }
+          : t
+      )
+    );
+  }, []);
+
   /** Defer: move planned_day to tomorrow, state back to open (F4: no penalty) */
   const deferToTomorrow = useCallback((id: string) => {
     const nextDay = tomorrowISOFrom(frozenDate ?? new Date());
@@ -196,5 +208,5 @@ export function useTodayTasks(frozenDate: Date | null = null): TodayTasksResult 
 
   const dueTonightCount = open.filter((t) => isDueTonight(t, effectiveNow)).length;
 
-  return { tasks: open, allTasks: taskList, doneCount, totalCount, dueTonightCount, toggleDone, deferToTomorrow, openTaskContext, activeTask };
+  return { tasks: open, allTasks: taskList, doneCount, totalCount, dueTonightCount, toggleDone, markDone, deferToTomorrow, openTaskContext, activeTask };
 }
