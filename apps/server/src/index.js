@@ -1,106 +1,67 @@
 /**
- * Lumi Server — Hono (Node.js)
- * Spec 09: REST API — profiles, match-requests, matches, async questions, huddle
+ * Lumi Server — Hono + SQLite (Node.js)
+ * Spec 09: REST API + SSE + WebSocket — profiles, match-requests, matches, async questions, huddle
  *
- * Storage: in-memory Map (restart = reset; sufficient for demo/hackathon).
- * Production: swap to SQLite/Postgres with the same route signatures.
+ * Storage: single-file SQLite via better-sqlite3 (./db.js).
  */
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { logger } from "hono/logger";
 import { cors } from "hono/cors";
 import { v4 as uuidv4 } from "uuid";
+import {
+  openDatabase,
+  seedDemoData,
+  ensureAndiOpenRequest,
+  setInstantPresenceCount,
+} from "./db.js";
+import { acceptWebSocket, sendWsText } from "./ws.js";
 
 const app = new Hono();
+const db = openDatabase();
+
+// Seed demo data on startup if database is empty (also runnable via `npm run seed`)
+const existingProfiles = db.prepare("SELECT COUNT(*) AS cnt FROM profiles").get().cnt;
+if (existingProfiles === 0) {
+  seedDemoData(db);
+}
 
 // ── Middleware ────────────────────────────────────────────────
 app.use("*", logger());
-app.use("*", cors({ origin: "*" }));
-
-// ── In-memory storage ─────────────────────────────────────────
-const profiles       = new Map(); // id → profile
-const matchRequests  = new Map(); // id → request
-const matches        = new Map(); // id → match
-const questions      = new Map(); // id → question
-const huddleRooms    = new Map(); // id → room
-const presence       = new Map(); // roomId → Set<profileId>
-const instantOnline  = new Map(); // `${course_code}::${topic}` → Map<profileId, lastSeenMs>
+app.use("*", cors({ origin: process.env.CORS_ORIGIN || "*" }));
 
 const INSTANT_WINDOW_MS = 30 * 60_000;
 const INSTANT_THRESHOLD = 3;
 
-function topicKey(courseCode, topic) {
-  return `${courseCode ?? ""}::${topic ?? ""}`;
-}
-
 function getInstantCount(courseCode, topic) {
-  const bucket = instantOnline.get(topicKey(courseCode, topic));
-  if (!bucket) return 0;
   const cutoff = Date.now() - INSTANT_WINDOW_MS;
-  for (const [pid, ts] of bucket) {
-    if (ts < cutoff) bucket.delete(pid);
-  }
-  return bucket.size;
+  db.prepare("DELETE FROM instant_presence WHERE last_seen_ms < ?").run(cutoff);
+  return db
+    .prepare("SELECT COUNT(*) AS cnt FROM instant_presence WHERE course_code = ? AND topic = ?")
+    .get(courseCode ?? "", topic ?? "").cnt;
 }
 
 function touchInstantPresence(courseCode, topic, profileId) {
   if (!profileId) return;
-  const key = topicKey(courseCode, topic);
-  let bucket = instantOnline.get(key);
-  if (!bucket) {
-    bucket = new Map();
-    instantOnline.set(key, bucket);
-  }
-  bucket.set(profileId, Date.now());
+  db.prepare(`
+    INSERT INTO instant_presence (course_code, topic, profile_id, last_seen_ms)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(course_code, topic, profile_id) DO UPDATE SET last_seen_ms = excluded.last_seen_ms
+  `).run(courseCode ?? "", topic ?? "", profileId, Date.now());
 }
 
-// ── Seed 30 anonymous students + Andi (spec 07/09) ────────────
-function seedDemoData() {
-  const hobbies = ["badminton", "coffee", "lo-fi", "running", "gaming"];
-  for (let i = 1; i <= 30; i++) {
-    const id = `seed-student-${i}`;
-    profiles.set(id, {
-      id,
-      course_code: "CS204",
-      hobby_tag: hobbies[(i - 1) % hobbies.length],
-      first_name: null,
-      availability_slot: "thursday-19:00",
-      created_at: new Date().toISOString(),
-    });
-  }
-
-  // Seed Andi — free Thursday 19:00, CS204 + badminton
-  profiles.set("andi-seed", {
-    id: "andi-seed",
-    course_code: "CS204",
-    hobby_tag: "badminton",
-    first_name: "Andi",
-    availability_slot: "thursday-19:00",
-    created_at: new Date().toISOString(),
-  });
-
-  ensureAndiOpenRequest();
+function hasLiveMatchForProfile(anonId) {
+  const row = db
+    .prepare(`
+      SELECT 1 FROM matches m
+      JOIN match_requests ra ON ra.id = m.request_id_a
+      JOIN match_requests rb ON rb.id = m.request_id_b
+      WHERE m.status = 'live' AND (ra.profile_id = ? OR rb.profile_id = ?)
+      LIMIT 1
+    `)
+    .get(anonId, anonId);
+  return Boolean(row);
 }
-
-function ensureAndiOpenRequest() {
-  const hasOpen = [...matchRequests.values()].some(
-    (r) => r.profile_id === "andi-seed" && r.status === "open"
-  );
-  if (hasOpen) return;
-  const id = `andi-req-${uuidv4().slice(0, 8)}`;
-  matchRequests.set(id, {
-    id,
-    profile_id: "andi-seed",
-    course_code: "CS204",
-    topic: "BFS lab 3",
-    hobby_tag: "badminton",
-    mode: "scheduled",
-    status: "open",
-    created_at: new Date().toISOString(),
-  });
-}
-
-seedDemoData();
 
 // ── Health ────────────────────────────────────────────────────
 app.get("/", (c) => c.json({ service: "lumi-server", status: "ok" }));
@@ -110,31 +71,65 @@ app.get("/health", (c) => c.json({ ok: true }));
 app.post("/v1/profiles", async (c) => {
   const body = await c.req.json();
   const id = body.anon_id ?? uuidv4();
-  const existing = profiles.get(id);
+  const existing = db.prepare("SELECT id FROM profiles WHERE id = ?").get(id);
   if (existing) {
     return c.json({ id: existing.id }, 200);
   }
-  const profile = {
+  db.prepare(`
+    INSERT INTO profiles (id, course_code, hobby_tag, first_name, availability_slot, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(
     id,
-    course_code: body.course_code ?? "",
-    hobby_tag:   body.hobby_tag   ?? "",
-    first_name:  null,              // revealed only after mutual accept
-    availability_slot: body.availability_slot ?? "thursday-19:00",
-    created_at: new Date().toISOString(),
-  };
-  profiles.set(id, profile);
+    body.course_code ?? "",
+    body.hobby_tag ?? "",
+    body.first_name ?? null, // stored privately; revealed only on mutual accept
+    body.availability_slot ?? "thursday-19:00",
+    new Date().toISOString()
+  );
   return c.json({ id }, 201);
 });
 
 app.get("/v1/profiles/:id", (c) => {
-  const p = profiles.get(c.req.param("id"));
+  const p = db.prepare("SELECT * FROM profiles WHERE id = ?").get(c.req.param("id"));
   if (!p) return c.json({ error: "not found" }, 404);
-  // Never expose first_name unless matched
   const { first_name: _, ...safe } = p;
   return c.json(safe);
 });
 
-// ── Instant availability — GET /v1/match-requests/instant ─────
+// PATCH /v1/profiles/:anon_id — update availability or reveal first_name
+// Reveal is only allowed when a live (mutually accepted) match exists for this profile.
+app.patch("/v1/profiles/:anon_id", async (c) => {
+  const anonId = c.req.param("anon_id");
+  const p = db.prepare("SELECT * FROM profiles WHERE id = ?").get(anonId);
+  if (!p) return c.json({ error: "not found" }, 404);
+  const body = await c.req.json();
+
+  let availabilitySlot = p.availability_slot;
+  let firstName = p.first_name;
+
+  if (body.availability_slot !== undefined) {
+    availabilitySlot = body.availability_slot;
+  }
+
+  if (body.first_name !== undefined) {
+    if (!hasLiveMatchForProfile(anonId)) {
+      return c.json({ error: "reveal not allowed: no live match" }, 403);
+    }
+    firstName = body.first_name;
+  }
+
+  db.prepare("UPDATE profiles SET availability_slot = ?, first_name = ? WHERE id = ?").run(
+    availabilitySlot,
+    firstName,
+    anonId
+  );
+
+  const updated = db.prepare("SELECT * FROM profiles WHERE id = ?").get(anonId);
+  const { first_name: _, ...safe } = updated;
+  return c.json(safe);
+});
+
+// ── Instant availability & demo control ───────────────────────
 app.get("/v1/match-requests/instant", (c) => {
   const courseCode = c.req.query("course_code") ?? "";
   const topic = c.req.query("topic") ?? "";
@@ -145,10 +140,23 @@ app.get("/v1/match-requests/instant", (c) => {
   });
 });
 
+app.post("/v1/match-requests/instant/seed", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const courseCode = body.course_code ?? "CS204";
+  const topic = body.topic ?? "BFS lab 3";
+  const count = setInstantPresenceCount(db, courseCode, topic, body.count ?? 3);
+  return c.json({
+    course_code: courseCode,
+    topic,
+    count,
+    available: count >= INSTANT_THRESHOLD,
+  });
+});
+
 // ── Match requests — POST /v1/match-requests ──────────────────
 app.post("/v1/match-requests", async (c) => {
   const body = await c.req.json();
-  const profileId = body.profile_id ?? body.anon_id;
+  const profileId = body.profile_id ?? body.anon_id ?? "";
   const mode = body.mode ?? "scheduled"; // scheduled | async | instant
   const courseCode = body.course_code ?? "";
   const topic = body.topic ?? "";
@@ -164,101 +172,106 @@ app.post("/v1/match-requests", async (c) => {
   }
 
   const id = uuidv4();
-  const req = {
-    id,
-    profile_id:  profileId,
-    course_code: courseCode,
-    topic,
-    hobby_tag:   hobbyTag,
-    mode,
-    status:      "open",
-    created_at:  new Date().toISOString(),
-  };
-  matchRequests.set(id, req);
+  const createdAt = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO match_requests (id, profile_id, course_code, topic, hobby_tag, mode, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'open', ?)
+  `).run(id, profileId, courseCode, topic, hobbyTag, mode, createdAt);
 
   if (mode === "async") {
     return c.json({ id, match_id: null, offers: [] }, 201);
   }
 
-  // Try to find a match immediately: same course + same hobby first, then fallback to same course
-  let matchedEntry = null;
-  for (const entry of matchRequests) {
-    const [otherId, other] = entry;
-    if (
-      otherId !== id &&
-      other.status === "open" &&
-      other.profile_id !== req.profile_id &&
-      other.course_code === req.course_code &&
-      other.hobby_tag === req.hobby_tag
-    ) {
-      matchedEntry = entry;
-      break;
-    }
-  }
-  if (!matchedEntry) {
-    for (const entry of matchRequests) {
-      const [otherId, other] = entry;
-      if (
-        otherId !== id &&
-        other.status === "open" &&
-        other.profile_id !== req.profile_id &&
-        other.course_code === req.course_code
-      ) {
-        matchedEntry = entry;
-        break;
-      }
-    }
+  // Same course + same hobby first, then fallback to same course
+  let other = db
+    .prepare(`
+      SELECT * FROM match_requests
+      WHERE id != ? AND status = 'open' AND profile_id != ? AND course_code = ? AND hobby_tag = ?
+      ORDER BY created_at ASC LIMIT 1
+    `)
+    .get(id, profileId, courseCode, hobbyTag);
+
+  if (!other) {
+    other = db
+      .prepare(`
+        SELECT * FROM match_requests
+        WHERE id != ? AND status = 'open' AND profile_id != ? AND course_code = ?
+        ORDER BY created_at ASC LIMIT 1
+      `)
+      .get(id, profileId, courseCode);
   }
 
-  if (matchedEntry) {
-    const [otherId, other] = matchedEntry;
+  if (other) {
     const matchId = uuidv4();
-    const match = {
-      id: matchId,
-      request_id_a: id,
-      request_id_b: otherId,
-      slot: mode === "instant" ? "now" : nextThursday19(),
-      status: "proposed",
-      created_at: new Date().toISOString(),
-    };
-    matches.set(matchId, match);
-    matchRequests.set(id, { ...req, status: "matched" });
-    matchRequests.set(otherId, { ...other, status: "matched" });
-    if (other.profile_id === "andi-seed") {
-      ensureAndiOpenRequest();
-    }
-    return c.json({ id, match_id: matchId, offers: [match] }, 201);
+    const slot = mode === "instant" ? "now" : nextThursday19();
+    const matchCreatedAt = new Date().toISOString();
+    const tx = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO matches (id, request_id_a, request_id_b, slot, status, created_at)
+        VALUES (?, ?, ?, ?, 'proposed', ?)
+      `).run(matchId, id, other.id, slot, matchCreatedAt);
+      db.prepare("UPDATE match_requests SET status = 'matched' WHERE id IN (?, ?)").run(id, other.id);
+      if (other.profile_id === "andi-seed") {
+        ensureAndiOpenRequest(db);
+      }
+    });
+    tx();
+
+    const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
+    return c.json({ id, match_id: matchId, offers: [formatMatchResponse(match)] }, 201);
   }
 
   return c.json({ id, match_id: null, offers: [] }, 201);
 });
 
+function formatMatchResponse(match) {
+  if (!match) return null;
+  const out = {
+    id: match.id,
+    request_id_a: match.request_id_a,
+    request_id_b: match.request_id_b,
+    slot: match.slot,
+    status: match.status,
+    created_at: match.created_at,
+  };
+  if (match.status === "live") {
+    if (match.name_a !== null && match.name_a !== undefined) out.name_a = match.name_a;
+    if (match.name_b !== null && match.name_b !== undefined) out.name_b = match.name_b;
+  }
+  return out;
+}
+
 // ── Matches — GET/POST /v1/matches ────────────────────────────
 app.get("/v1/matches", (c) => {
-  const profileId = c.req.query("profile_id");
-  const all = [...matches.values()].filter((m) => {
-    if (!profileId) return true;
-    const reqA = matchRequests.get(m.request_id_a);
-    const reqB = matchRequests.get(m.request_id_b);
-    return reqA?.profile_id === profileId || reqB?.profile_id === profileId;
-  });
-  return c.json(all);
+  const profileId = c.req.query("profile_id") ?? c.req.query("anon_id");
+  const rows = profileId
+    ? db
+        .prepare(`
+          SELECT m.* FROM matches m
+          JOIN match_requests ra ON ra.id = m.request_id_a
+          JOIN match_requests rb ON rb.id = m.request_id_b
+          WHERE ra.profile_id = ? OR rb.profile_id = ?
+          ORDER BY m.created_at ASC
+        `)
+        .all(profileId, profileId)
+    : db.prepare("SELECT * FROM matches ORDER BY created_at ASC").all();
+  return c.json(rows.map(formatMatchResponse));
 });
 
 app.get("/v1/matches/:id", (c) => {
-  const match = matches.get(c.req.param("id"));
+  const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(c.req.param("id"));
   if (!match) return c.json({ error: "not found" }, 404);
-  return c.json(match);
+  return c.json(formatMatchResponse(match));
 });
 
 app.post("/v1/matches/:id/accept", async (c) => {
-  const match = matches.get(c.req.param("id"));
+  const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(c.req.param("id"));
   if (!match) return c.json({ error: "not found" }, 404);
   const body = await c.req.json();
   const profileId = body.profile_id ?? body.anon_id;
 
-  const reqA = matchRequests.get(match.request_id_a);
-  const reqB = matchRequests.get(match.request_id_b);
+  const reqA = db.prepare("SELECT * FROM match_requests WHERE id = ?").get(match.request_id_a);
+  const reqB = db.prepare("SELECT * FROM match_requests WHERE id = ?").get(match.request_id_b);
   const isA = reqA?.profile_id === profileId;
   const isB = reqB?.profile_id === profileId;
 
@@ -270,48 +283,52 @@ app.post("/v1/matches/:id/accept", async (c) => {
       ? "live"
       : isA ? "accepted_a" : "accepted_b";
 
-  const updated = { ...match, status: newStatus };
-
-  // Reveal first names only on mutual accept
+  let nameA = null;
+  let nameB = null;
   if (newStatus === "live") {
-    const profA = profiles.get(reqA?.profile_id);
-    const profB = profiles.get(reqB?.profile_id);
-    updated.name_a = profA?.first_name ?? "Study buddy";
-    updated.name_b = profB?.first_name ?? "Study buddy";
+    const profA = db.prepare("SELECT first_name FROM profiles WHERE id = ?").get(reqA?.profile_id);
+    const profB = db.prepare("SELECT first_name FROM profiles WHERE id = ?").get(reqB?.profile_id);
+    nameA = profA?.first_name ?? "Study buddy";
+    nameB = profB?.first_name ?? "Study buddy";
   }
 
-  matches.set(match.id, updated);
+  db.prepare("UPDATE matches SET status = ?, name_a = ?, name_b = ? WHERE id = ?").run(
+    newStatus,
+    nameA,
+    nameB,
+    match.id
+  );
 
   // Bot auto-accept for demo peer (Andi) after a short delay so single-side accept stays unrevealed
   if (newStatus !== "live" && (reqB?.profile_id === "andi-seed" || reqA?.profile_id === "andi-seed")) {
     setTimeout(() => {
-      const current = matches.get(match.id);
+      const current = db.prepare("SELECT * FROM matches WHERE id = ?").get(match.id);
       if (!current || (current.status !== "accepted_a" && current.status !== "accepted_b")) return;
-      const profA = profiles.get(reqA?.profile_id);
-      const profB = profiles.get(reqB?.profile_id);
-      matches.set(match.id, {
-        ...current,
-        status: "live",
-        name_a: profA?.first_name ?? "You",
-        name_b: profB?.first_name ?? "Andi",
-      });
+      const profA = db.prepare("SELECT first_name FROM profiles WHERE id = ?").get(reqA?.profile_id);
+      const profB = db.prepare("SELECT first_name FROM profiles WHERE id = ?").get(reqB?.profile_id);
+      db.prepare("UPDATE matches SET status = 'live', name_a = ?, name_b = ? WHERE id = ?").run(
+        profA?.first_name ?? "You",
+        profB?.first_name ?? "Andi",
+        match.id
+      );
     }, 1000);
   }
 
-  return c.json(updated);
+  const updated = db.prepare("SELECT * FROM matches WHERE id = ?").get(match.id);
+  return c.json(formatMatchResponse(updated));
 });
 
 app.post("/v1/matches/:id/decline", async (c) => {
-  const match = matches.get(c.req.param("id"));
+  const match = db.prepare("SELECT id FROM matches WHERE id = ?").get(c.req.param("id"));
   if (!match) return c.json({ error: "not found" }, 404);
-  matches.set(match.id, { ...match, status: "declined" });
+  db.prepare("UPDATE matches SET status = 'declined' WHERE id = ?").run(match.id);
   return c.json({ ok: true });
 });
 
 app.post("/v1/matches/:id/report", async (c) => {
-  const match = matches.get(c.req.param("id"));
+  const match = db.prepare("SELECT id FROM matches WHERE id = ?").get(c.req.param("id"));
   if (!match) return c.json({ error: "not found" }, 404);
-  matches.set(match.id, { ...match, status: "reported" });
+  db.prepare("UPDATE matches SET status = 'reported' WHERE id = ?").run(match.id);
   return c.json({ ok: true });
 });
 
@@ -319,50 +336,64 @@ app.post("/v1/matches/:id/report", async (c) => {
 app.post("/v1/questions", async (c) => {
   const body = await c.req.json();
   const id = uuidv4();
-  const q = {
+  const profileId = body.profile_id ?? body.anon_id ?? null;
+  db.prepare(`
+    INSERT INTO async_questions (id, match_id, profile_id, course_code, topic, question_text, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
     id,
-    match_id:      body.match_id ?? null,
-    profile_id:    body.profile_id,
-    course_code:   body.course_code,
-    topic:         body.topic ?? "",
-    question_text: body.question_text,
-    answer_text:   null,
-    answered_at:   null,
-    answered_by:   null,
-    created_at:    new Date().toISOString(),
-  };
-  questions.set(id, q);
-  return c.json({ id }, 201);
+    body.match_id ?? null,
+    profileId,
+    body.course_code ?? "",
+    body.topic ?? "",
+    body.question_text ?? "",
+    new Date().toISOString()
+  );
+  return c.json({ id, question_id: id }, 201);
 });
 
 app.get("/v1/questions", (c) => {
-  const helper    = c.req.query("helper");
-  const profileId = c.req.query("profile_id");
-  const all = [...questions.values()].filter((q) => {
-    if (helper) return q.answer_text === null;
-    if (profileId) return q.profile_id === profileId;
-    return true;
-  });
-  return c.json(all);
+  const helper = c.req.query("helper");
+  const profileId = c.req.query("profile_id") ?? c.req.query("anon_id");
+  const courseCode = c.req.query("course_code");
+
+  const clauses = [];
+  const params = [];
+  if (courseCode) {
+    clauses.push("course_code = ?");
+    params.push(courseCode);
+  }
+  if (helper) {
+    clauses.push("answer_text IS NULL");
+  } else if (profileId) {
+    clauses.push("profile_id = ?");
+    params.push(profileId);
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const rows = db.prepare(`SELECT * FROM async_questions ${where} ORDER BY created_at ASC`).all(...params);
+  return c.json(rows);
 });
 
 app.post("/v1/questions/:id/answer", async (c) => {
-  const q = questions.get(c.req.param("id"));
+  const id = c.req.param("id");
+  const q = db.prepare("SELECT * FROM async_questions WHERE id = ?").get(id);
   if (!q) return c.json({ error: "not found" }, 404);
   const body = await c.req.json();
-  const updated = {
-    ...q,
-    answer_text: body.answer_text,
-    answered_at: new Date().toISOString(),
-    answered_by: body.helper_id,
-  };
-  questions.set(q.id, updated);
-  return c.json(updated);
+  const answeredAt = new Date().toISOString();
+  const answeredBy = body.helper_id ?? "Helper";
+  db.prepare("UPDATE async_questions SET answer_text = ?, answered_at = ?, answered_by = ? WHERE id = ?").run(
+    body.answer_text,
+    answeredAt,
+    answeredBy,
+    id
+  );
+  return c.json(db.prepare("SELECT * FROM async_questions WHERE id = ?").get(id));
 });
 
-// ── In-memory chat & SSE per room ─────────────────────────────
-const roomChats = new Map();       // roomId → Array<{name,body,ts}>
-const roomSubscribers = new Map(); // roomId → Set<ReadableStreamDefaultController>
+// ── Room real-time subscribers (SSE + WebSocket) ──────────────
+const roomSseSubscribers = new Map(); // roomId → Set<ReadableStreamDefaultController>
+const roomWsSubscribers = new Map();  // roomId → Set<net.Socket>
 const sseEncoder = new TextEncoder();
 
 const DEFAULT_BFS_PAD = [
@@ -411,16 +442,25 @@ const DEFAULT_BFS_PAD = [
   "// Check line 40 if D appears out of order",
 ].join("\n");
 
+function getRoom(roomId) {
+  return db.prepare("SELECT * FROM huddle_rooms WHERE id = ?").get(roomId);
+}
+
 function buildRoomState(room) {
-  const pMap = presence.get(room.id) ?? new Map();
-  const members = [...pMap.keys()];
-  const messages = roomChats.get(room.id) ?? [];
+  const members = db
+    .prepare("SELECT profile_id FROM huddle_presence WHERE room_id = ? ORDER BY rowid ASC")
+    .all(room.id)
+    .map((r) => r.profile_id);
+  const messages = db
+    .prepare("SELECT name, body, ts FROM huddle_messages WHERE room_id = ? ORDER BY id ASC")
+    .all(room.id);
+
   const remaining = room.timer_end
     ? Math.max(0, Math.round((new Date(room.timer_end).getTime() - Date.now()) / 1000))
     : 45 * 60;
-  const ended = room.ended || remaining === 0;
+  const ended = Boolean(room.ended) || remaining === 0;
   if (!room.ended && remaining === 0) {
-    huddleRooms.set(room.id, { ...room, ended: true });
+    db.prepare("UPDATE huddle_rooms SET ended = 1 WHERE id = ?").run(room.id);
   }
   return {
     id: room.id,
@@ -430,8 +470,8 @@ function buildRoomState(room) {
     pad: room.code_pad,
     pad_rev: room.pad_rev ?? 0,
     updated_by: room.updated_by ?? null,
-    line: room.line_point,
-    quote: room.line_quote,
+    line: room.line_point ?? null,
+    quote: room.line_quote ?? null,
     messages,
     remaining_seconds: remaining,
     ended,
@@ -439,77 +479,186 @@ function buildRoomState(room) {
 }
 
 function broadcastRoomState(roomId) {
-  const subs = roomSubscribers.get(roomId);
-  if (!subs || subs.size === 0) return;
-  const room = huddleRooms.get(roomId);
+  const room = getRoom(roomId);
   if (!room) return;
-  const payload = sseEncoder.encode(`data: ${JSON.stringify(buildRoomState(room))}\n\n`);
-  for (const ctrl of [...subs]) {
-    try {
-      ctrl.enqueue(payload);
-    } catch {
-      subs.delete(ctrl);
+  const state = buildRoomState(room);
+  const jsonState = JSON.stringify(state);
+
+  const sseSubs = roomSseSubscribers.get(roomId);
+  if (sseSubs && sseSubs.size > 0) {
+    const payload = sseEncoder.encode(`data: ${jsonState}\n\n`);
+    for (const ctrl of [...sseSubs]) {
+      try {
+        ctrl.enqueue(payload);
+      } catch {
+        sseSubs.delete(ctrl);
+      }
+    }
+  }
+
+  const wsSubs = roomWsSubscribers.get(roomId);
+  if (wsSubs && wsSubs.size > 0) {
+    const wsPayload = JSON.stringify({ type: "state", ...state });
+    for (const sock of [...wsSubs]) {
+      if (!sendWsText(sock, wsPayload)) {
+        wsSubs.delete(sock);
+      }
     }
   }
 }
 
+function joinRoomMember(roomId, rawNameInput) {
+  const room = getRoom(roomId);
+  if (!room) return null;
+  const rawName = String(rawNameInput || "You").trim() || "You";
+  const existingMembers = db
+    .prepare("SELECT profile_id FROM huddle_presence WHERE room_id = ? ORDER BY rowid ASC")
+    .all(roomId)
+    .map((r) => r.profile_id);
+
+  const existingKey = existingMembers.find((k) => k.toLowerCase() === rawName.toLowerCase());
+  if (!existingKey) {
+    if (existingMembers.length >= 3 && existingMembers.includes("Maya")) {
+      db.prepare("DELETE FROM huddle_presence WHERE room_id = ? AND profile_id = 'Maya'").run(roomId);
+    }
+    db.prepare(`
+      INSERT OR IGNORE INTO huddle_presence (room_id, profile_id, joined_at)
+      VALUES (?, ?, ?)
+    `).run(roomId, rawName, new Date().toISOString());
+  }
+
+  if (!room.timer_end) {
+    const end = new Date(Date.now() + 45 * 60_000).toISOString();
+    db.prepare("UPDATE huddle_rooms SET timer_end = ? WHERE id = ?").run(end, roomId);
+  }
+  broadcastRoomState(roomId);
+  return buildRoomState(getRoom(roomId));
+}
+
+function updateRoomPad(roomId, content, updatedBy) {
+  const room = getRoom(roomId);
+  if (!room) return null;
+  const nextRev = (room.pad_rev ?? 0) + 1;
+  db.prepare("UPDATE huddle_rooms SET code_pad = ?, pad_rev = ?, updated_by = ? WHERE id = ?").run(
+    content ?? "",
+    nextRev,
+    updatedBy ?? null,
+    roomId
+  );
+  broadcastRoomState(roomId);
+  return nextRev;
+}
+
+function pointRoomLine(roomId, line, name) {
+  const room = getRoom(roomId);
+  if (!room) return false;
+  const quote = `${name ?? "Helper"}: line ${line}`;
+  db.prepare("UPDATE huddle_rooms SET line_point = ?, line_quote = ? WHERE id = ?").run(line, quote, roomId);
+  broadcastRoomState(roomId);
+  return true;
+}
+
+function addRoomChat(roomId, name, body) {
+  const room = getRoom(roomId);
+  if (!room) return false;
+  db.prepare("INSERT INTO huddle_messages (room_id, name, body, ts) VALUES (?, ?, ?, ?)").run(
+    roomId,
+    name ?? "Anon",
+    body ?? "",
+    new Date().toISOString()
+  );
+  broadcastRoomState(roomId);
+  return true;
+}
+
+function endRoom(roomId) {
+  const room = getRoom(roomId);
+  if (!room) return false;
+  db.prepare("UPDATE huddle_rooms SET ended = 1, status = 'done' WHERE id = ?").run(roomId);
+  broadcastRoomState(roomId);
+  return true;
+}
+
 // ── Huddle rooms — GET/POST /v1/rooms ─────────────────────────
 app.get("/v1/rooms", (c) => {
-  const openRooms = [...huddleRooms.values()]
-    .filter((r) => !r.ended)
-    .map((r) => {
-      const pMap = presence.get(r.id) ?? new Map();
-      return {
-        id: r.id,
-        course_code: r.course_code,
-        topic: r.topic,
-        members: [...pMap.keys()],
-        created_at: r.created_at,
-      };
-    });
+  const rows = db.prepare("SELECT * FROM huddle_rooms WHERE ended = 0 ORDER BY created_at ASC").all();
+  const openRooms = rows.map((r) => {
+    const members = db
+      .prepare("SELECT profile_id FROM huddle_presence WHERE room_id = ? ORDER BY rowid ASC")
+      .all(r.id)
+      .map((m) => m.profile_id);
+    return {
+      id: r.id,
+      course_code: r.course_code,
+      topic: r.topic,
+      members,
+      created_at: r.created_at,
+    };
+  });
   return c.json(openRooms);
 });
 
 app.post("/v1/rooms", async (c) => {
-  const body = await c.req.json();
-  const id = uuidv4();
-  const room = {
-    id,
-    slot:        body.slot ?? nextThursday19(),
-    course_code: body.course_code ?? "CS204",
-    topic:       body.topic ?? "BFS lab 3",
-    max_n:       3,
-    status:      "open",
-    code_pad:    DEFAULT_BFS_PAD,
-    pad_rev:     0,
-    updated_by:  null,
-    line_point:  null,
-    line_quote:  null,
-    timer_end:   new Date(Date.now() + 45 * 60_000).toISOString(),
-    ended:       false,
-    created_at:  new Date().toISOString(),
-  };
-  huddleRooms.set(id, room);
-  presence.set(id, new Map()); // name → joined_at
-  roomChats.set(id, []);
+  const body = await c.req.json().catch(() => ({}));
+  let courseCode = body.course_code;
+  let topic = body.topic;
+  let slot = body.slot;
 
-  // Demo: 3 participants (Rina, Andi, Maya) so 3 initials render synchronously
-  const pMap = presence.get(id);
-  for (const name of ["Rina", "Andi", "Maya"]) {
-    pMap.set(name, new Date().toISOString());
+  if (body.match_id && (!courseCode || !topic)) {
+    const matchInfo = db
+      .prepare(`
+        SELECT m.slot, r.course_code, r.topic
+        FROM matches m
+        JOIN match_requests r ON r.id = m.request_id_a
+        WHERE m.id = ?
+      `)
+      .get(body.match_id);
+    if (matchInfo) {
+      courseCode = courseCode ?? matchInfo.course_code;
+      topic = topic ?? matchInfo.topic;
+      slot = slot ?? matchInfo.slot;
+    }
   }
 
+  const id = uuidv4();
+  const now = new Date().toISOString();
+  const timerEnd = new Date(Date.now() + 45 * 60_000).toISOString();
+
+  const tx = db.transaction(() => {
+    db.prepare(`
+      INSERT INTO huddle_rooms (
+        id, match_id, slot, course_code, topic, max_n, status,
+        code_pad, pad_rev, updated_by, line_point, line_quote, timer_end, ended, created_at
+      ) VALUES (?, ?, ?, ?, ?, 3, 'open', ?, 0, NULL, NULL, NULL, ?, 0, ?)
+    `).run(
+      id,
+      body.match_id ?? null,
+      slot ?? nextThursday19(),
+      courseCode ?? "CS204",
+      topic ?? "BFS lab 3",
+      DEFAULT_BFS_PAD,
+      timerEnd,
+      now
+    );
+
+    const insPresence = db.prepare(
+      "INSERT INTO huddle_presence (room_id, profile_id, joined_at) VALUES (?, ?, ?)"
+    );
+    for (const name of ["Rina", "Andi", "Maya"]) {
+      insPresence.run(id, name, now);
+    }
+  });
+  tx();
+
   setTimeout(() => {
-    const r = huddleRooms.get(id);
+    const r = getRoom(id);
     if (!r || r.ended) return;
-    huddleRooms.set(id, {
-      ...r,
-      line_point: 40,
-      line_quote: "Andi: line 40",
-    });
-    const chat = roomChats.get(id) ?? [];
-    chat.push({ name: "Andi", body: "Look at line 40 — that's where BFS skips D!", ts: new Date().toISOString() });
-    roomChats.set(id, chat);
+    db.prepare("UPDATE huddle_rooms SET line_point = 40, line_quote = 'Andi: line 40' WHERE id = ?").run(id);
+    db.prepare("INSERT INTO huddle_messages (room_id, name, body, ts) VALUES (?, 'Andi', ?, ?)").run(
+      id,
+      "Look at line 40 — that's where BFS skips D!",
+      new Date().toISOString()
+    );
     broadcastRoomState(id);
   }, 2500);
 
@@ -517,7 +666,7 @@ app.post("/v1/rooms", async (c) => {
 });
 
 app.get("/v1/rooms/:id", (c) => {
-  const room = huddleRooms.get(c.req.param("id"));
+  const room = getRoom(c.req.param("id"));
   if (!room) return c.json({ error: "not found" }, 404);
   const state = buildRoomState(room);
   return c.json({ ...room, ...state });
@@ -525,7 +674,7 @@ app.get("/v1/rooms/:id", (c) => {
 
 // GET /v1/rooms/:id/state — full state for polling
 app.get("/v1/rooms/:id/state", (c) => {
-  const room = huddleRooms.get(c.req.param("id"));
+  const room = getRoom(c.req.param("id"));
   if (!room) return c.json({ error: "not found" }, 404);
   return c.json(buildRoomState(room));
 });
@@ -533,7 +682,7 @@ app.get("/v1/rooms/:id/state", (c) => {
 // GET /v1/rooms/:id/events — SSE stream for <300 ms real-time sync
 app.get("/v1/rooms/:id/events", (c) => {
   const roomId = c.req.param("id");
-  const room = huddleRooms.get(roomId);
+  const room = getRoom(roomId);
   if (!room) return c.json({ error: "not found" }, 404);
 
   let controllerRef = null;
@@ -542,15 +691,14 @@ app.get("/v1/rooms/:id/events", (c) => {
   const stream = new ReadableStream({
     start(controller) {
       controllerRef = controller;
-      let subs = roomSubscribers.get(roomId);
+      let subs = roomSseSubscribers.get(roomId);
       if (!subs) {
         subs = new Set();
-        roomSubscribers.set(roomId, subs);
+        roomSseSubscribers.set(roomId, subs);
       }
       subs.add(controller);
 
-      // Push initial state immediately
-      const current = huddleRooms.get(roomId);
+      const current = getRoom(roomId);
       if (current) {
         controller.enqueue(sseEncoder.encode(`data: ${JSON.stringify(buildRoomState(current))}\n\n`));
       }
@@ -566,7 +714,7 @@ app.get("/v1/rooms/:id/events", (c) => {
     },
     cancel() {
       if (keepAlive) clearInterval(keepAlive);
-      const subs = roomSubscribers.get(roomId);
+      const subs = roomSseSubscribers.get(roomId);
       if (subs && controllerRef) subs.delete(controllerRef);
     },
   });
@@ -582,76 +730,56 @@ app.get("/v1/rooms/:id/events", (c) => {
 });
 
 app.post("/v1/rooms/:id/join", async (c) => {
-  const room = huddleRooms.get(c.req.param("id"));
-  if (!room) return c.json({ error: "not found" }, 404);
-  const body = await c.req.json();
-  const rawName = String(body.name ?? body.profile_id ?? "You").trim() || "You";
-  const pMap = presence.get(room.id) ?? new Map();
-
-  // Case-insensitive dedupe against existing / bot names
-  const existingKey = [...pMap.keys()].find(
-    (k) => k.toLowerCase() === rawName.toLowerCase()
-  );
-  if (!existingKey) {
-    // If a custom 3rd name joins while placeholder seed "Maya" is present, replace "Maya" to keep 3 participants
-    if (pMap.size >= 3 && pMap.has("Maya")) {
-      pMap.delete("Maya");
-    }
-    pMap.set(rawName, new Date().toISOString());
-  }
-  presence.set(room.id, pMap);
-
-  if (!room.timer_end) {
-    const end = new Date(Date.now() + 45 * 60_000).toISOString();
-    huddleRooms.set(room.id, { ...room, timer_end: end });
-  }
-  broadcastRoomState(room.id);
-  const latest = huddleRooms.get(room.id);
-  return c.json(buildRoomState(latest));
+  const roomId = c.req.param("id");
+  const body = await c.req.json().catch(() => ({}));
+  const state = joinRoomMember(roomId, body.name ?? body.profile_id ?? body.anon_id);
+  if (!state) return c.json({ error: "not found" }, 404);
+  return c.json(state);
 });
 
 app.post("/v1/rooms/:id/pad", async (c) => {
-  const room = huddleRooms.get(c.req.param("id"));
-  if (!room) return c.json({ error: "not found" }, 404);
+  const roomId = c.req.param("id");
   const body = await c.req.json();
-  const updated = {
-    ...room,
-    code_pad: body.content,
-    pad_rev: (room.pad_rev ?? 0) + 1,
-    updated_by: body.name ?? body.profile_id ?? null,
-  };
-  huddleRooms.set(room.id, updated);
-  broadcastRoomState(room.id);
-  return c.json({ ok: true, pad_rev: updated.pad_rev });
+  const rev = updateRoomPad(roomId, body.content, body.name ?? body.profile_id ?? body.anon_id ?? null);
+  if (rev === null) return c.json({ error: "not found" }, 404);
+  return c.json({ ok: true, pad_rev: rev });
 });
 
 app.post("/v1/rooms/:id/point", async (c) => {
-  const room = huddleRooms.get(c.req.param("id"));
-  if (!room) return c.json({ error: "not found" }, 404);
+  const roomId = c.req.param("id");
   const body = await c.req.json();
-  const quote = `${body.name ?? "Helper"}: line ${body.line}`;
-  huddleRooms.set(room.id, { ...room, line_point: body.line, line_quote: quote });
-  broadcastRoomState(room.id);
+  const ok = pointRoomLine(roomId, body.line, body.name ?? "Helper");
+  if (!ok) return c.json({ error: "not found" }, 404);
   return c.json({ ok: true });
 });
 
 app.post("/v1/rooms/:id/chat", async (c) => {
-  const room = huddleRooms.get(c.req.param("id"));
-  if (!room) return c.json({ error: "not found" }, 404);
+  const roomId = c.req.param("id");
   const body = await c.req.json();
-  const chat = roomChats.get(room.id) ?? [];
-  chat.push({ name: body.name ?? "Anon", body: body.body ?? body.message ?? "", ts: new Date().toISOString() });
-  roomChats.set(room.id, chat);
-  broadcastRoomState(room.id);
+  const ok = addRoomChat(roomId, body.name ?? "Anon", body.body ?? body.message ?? "");
+  if (!ok) return c.json({ error: "not found" }, 404);
   return c.json({ ok: true });
 });
 
 app.post("/v1/rooms/:id/end", async (c) => {
-  const room = huddleRooms.get(c.req.param("id"));
-  if (!room) return c.json({ error: "not found" }, 404);
-  huddleRooms.set(room.id, { ...room, ended: true, status: "done" });
-  broadcastRoomState(room.id);
+  const ok = endRoom(c.req.param("id"));
+  if (!ok) return c.json({ error: "not found" }, 404);
   return c.json({ ok: true });
+});
+
+// ── Hint endpoint — optional demo fallback (spec 09 / spec 10) ───────────────
+// Server does NOT hold an LLM. This endpoint returns a static canned hint
+// so the demo never hard-fails when the local Hermes agent is unavailable.
+app.post("/v1/hint", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const topic = body.topic ?? "BFS";
+  const hints = {
+    "BFS": "BFS marks nodes visited **on enqueue**, not on dequeue. If you mark visited on pop, the same node can be queued multiple times — causing duplicates and O(V²) in dense graphs.",
+    "DFS": "DFS marks visited before the recursive call. Use an explicit stack to avoid stack-overflow on deep graphs.",
+    "default": `For ${topic}: check whether you mark nodes visited before or after adding them to the queue/stack. That single decision changes correctness.`,
+  };
+  const hint = hints[topic] ?? hints["default"];
+  return c.json({ hint, source: "server-fallback", topic });
 });
 
 // ── Helper web UI (spec 08) ───────────────────────────────────
@@ -1178,8 +1306,72 @@ function esc(str) {
 </body>
 </html>`;
 
-// ── Start server ──────────────────────────────────────────────
+// ── Start server + WebSocket upgrade ──────────────────────────
 const PORT = parseInt(process.env.PORT ?? "3001", 10);
-serve({ fetch: app.fetch, port: PORT }, (info) => {
+const server = serve({ fetch: app.fetch, port: PORT }, (info) => {
   console.log(`lumi-server listening on http://localhost:${info.port}`);
+});
+
+server.on("upgrade", (req, socket, head) => {
+  const url = new URL(req.url ?? "/", `http://${req.headers.host || "localhost"}`);
+  const match = url.pathname.match(/^\/v1\/rooms\/([^/]+)\/ws$/);
+  if (!match) {
+    socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
+    socket.destroy();
+    return;
+  }
+
+  const roomId = decodeURIComponent(match[1]);
+  const room = getRoom(roomId);
+  if (!room) {
+    socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
+    socket.destroy();
+    return;
+  }
+
+  let subs = roomWsSubscribers.get(roomId);
+  if (!subs) {
+    subs = new Set();
+    roomWsSubscribers.set(roomId, subs);
+  }
+
+  let clientName = url.searchParams.get("name") || url.searchParams.get("anon_id") || null;
+
+  const wsSocket = acceptWebSocket(req, socket, head, {
+    onMessage(raw) {
+      let msg;
+      try {
+        msg = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (msg.name || msg.anon_id) clientName = msg.name ?? msg.anon_id;
+      const type = msg.type;
+      if (type === "join") {
+        joinRoomMember(roomId, msg.name ?? msg.profile_id ?? msg.anon_id);
+      } else if (type === "pad") {
+        updateRoomPad(roomId, msg.content, msg.name ?? clientName);
+      } else if (type === "point" || type === "line:point") {
+        if (msg.line !== undefined && msg.line !== null) {
+          pointRoomLine(roomId, Number(msg.line), msg.name ?? clientName ?? "Helper");
+        }
+      } else if (type === "chat") {
+        addRoomChat(roomId, msg.name ?? clientName ?? "Anon", msg.body ?? msg.message ?? "");
+      } else if (type === "end") {
+        endRoom(roomId);
+      }
+    },
+    onClose() {
+      subs.delete(socket);
+    },
+  });
+
+  if (!wsSocket) return;
+  subs.add(wsSocket);
+
+  if (clientName) {
+    joinRoomMember(roomId, clientName);
+  } else {
+    sendWsText(wsSocket, JSON.stringify({ type: "state", ...buildRoomState(getRoom(roomId)) }));
+  }
 });
