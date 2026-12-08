@@ -15,7 +15,8 @@ import type { Profile } from "./lib/useProfile";
 export default function App() {
   const { state, send, openScreen, startHold, endHold } = useShell();
   const demo = useDemoMode();
-  const { tasks, doneCount, totalCount, dueTonightCount } = useTodayTasks();
+  const todayTasks = useTodayTasks(demo.frozenDate);
+  const { tasks, doneCount, totalCount, dueTonightCount } = todayTasks;
   const { profile, updateProfile, isOnboarded, setupPending } = useProfile();
 
   const isPanel = state.mode === "panel";
@@ -113,6 +114,7 @@ export default function App() {
       onClose={() => send("ESC")}
       onNavigate={(screen: PanelScreen) => send({ type: "OPEN_SCREEN", screen })}
       demo={demo}
+      todayTasks={todayTasks}
       defaultFocusDuration={profile.duration}
     />
   );

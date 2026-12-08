@@ -7,7 +7,7 @@
  * Production path: query SQLite via tauri-plugin-sql.
  * Dev/web path: static seed matching the demo story (CS204 / Stats / Writing).
  */
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 
 export type TaskState = "open" | "focus" | "done" | "deferred";
 
@@ -21,14 +21,17 @@ export interface Task {
   sort: number;
 }
 
+export function toLocalISO(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 /** Format a due label for display ("due 23:59", "tomorrow", "Friday") */
-export function formatDue(task: Task): string {
+export function formatDue(task: Task, now: Date = new Date()): string {
   if (!task.due_at) return "";
   // If it's already a human label (seed), return as-is
   if (!/^\d{4}-\d{2}-\d{2}/.test(task.due_at)) return task.due_at;
   // Otherwise parse and format
   const d = new Date(task.due_at);
-  const now = new Date();
   const isToday =
     d.getFullYear() === now.getFullYear() &&
     d.getMonth() === now.getMonth() &&
@@ -47,11 +50,10 @@ export function formatDue(task: Task): string {
 }
 
 /** True when the task is due today (i.e., due label starts with "due") */
-export function isDueTonight(task: Task): boolean {
+export function isDueTonight(task: Task, now: Date = new Date()): boolean {
   if (!task.due_at) return false;
   if (!/^\d{4}-\d{2}-\d{2}/.test(task.due_at)) return false;
   const d = new Date(task.due_at);
-  const now = new Date();
   return (
     d.getFullYear() === now.getFullYear() &&
     d.getMonth() === now.getMonth() &&
@@ -60,53 +62,52 @@ export function isDueTonight(task: Task): boolean {
 }
 
 // ---- Seed tasks (dev / demo — no SQLite needed) ----------------
-const today = new Date();
-const todayISO = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-
-function tomorrowISO(): string {
-  const d = new Date(today);
+function tomorrowISOFrom(base: Date): string {
+  const d = new Date(base);
   d.setDate(d.getDate() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return toLocalISO(d);
 }
 
-const SEED_TASKS: Task[] = [
-  {
-    id: "seed-1",
-    course: "CS204",
-    title: "BFS lab 3",
-    due_at: `${todayISO}T23:59:00`,
-    state: "open",
-    planned_day: todayISO,
-    sort: 0,
-  },
-  {
-    id: "seed-2",
-    course: "Stats",
-    title: "problem set 4",
-    due_at: "tomorrow",
-    state: "open",
-    planned_day: todayISO,
-    sort: 1,
-  },
-  {
-    id: "seed-3",
-    course: "Writing",
-    title: "200 words",
-    due_at: "Friday",
-    state: "open",
-    planned_day: todayISO,
-    sort: 2,
-  },
-  {
-    id: "seed-4",
-    course: "Reading",
-    title: "ch. 6",
-    due_at: null,
-    state: "done",
-    planned_day: todayISO,
-    sort: 3,
-  },
-];
+function createSeedTasks(dayISO: string): Task[] {
+  return [
+    {
+      id: "seed-1",
+      course: "CS204",
+      title: "BFS lab 3",
+      due_at: `${dayISO}T23:59:00`,
+      state: "open",
+      planned_day: dayISO,
+      sort: 0,
+    },
+    {
+      id: "seed-2",
+      course: "Stats",
+      title: "problem set 4",
+      due_at: "tomorrow",
+      state: "open",
+      planned_day: dayISO,
+      sort: 1,
+    },
+    {
+      id: "seed-3",
+      course: "Writing",
+      title: "200 words",
+      due_at: "Friday",
+      state: "open",
+      planned_day: dayISO,
+      sort: 2,
+    },
+    {
+      id: "seed-4",
+      course: "Reading",
+      title: "ch. 6",
+      due_at: null,
+      state: "done",
+      planned_day: dayISO,
+      sort: 3,
+    },
+  ];
+}
 
 export interface TodayTasksResult {
   /** Up to 3 open tasks for today (excludes deferred) */
@@ -123,10 +124,41 @@ export interface TodayTasksResult {
   toggleDone: (id: string) => void;
   /** Defer a task to tomorrow (quiet-roll, no guilt) */
   deferToTomorrow: (id: string) => void;
+  /** Store the task as the active context for Answer screen */
+  openTaskContext: (task: Task) => void;
+  /** The last task opened as context (for Answer screen) */
+  activeTask: Task | null;
 }
 
-export function useTodayTasks(): TodayTasksResult {
-  const [taskList, setTaskList] = useState<Task[]>(SEED_TASKS);
+export function useTodayTasks(frozenDate: Date | null = null): TodayTasksResult {
+  const effectiveNow = frozenDate ?? new Date();
+  const todayISO = toLocalISO(effectiveNow);
+  const prevTodayISORef = useRef(todayISO);
+
+  const [taskList, setTaskList] = useState<Task[]>(() => createSeedTasks(todayISO));
+  const [activeTask, setActiveTask] = useState<Task | null>(null);
+
+  // Re-anchor seed tasks when demo mode updates frozenDate after initial mount
+  useEffect(() => {
+    const prevISO = prevTodayISORef.current;
+    if (prevISO === todayISO) return;
+    prevTodayISORef.current = todayISO;
+    setTaskList((prev) =>
+      prev.map((t) => {
+        if (!t.id.startsWith("seed-")) return t;
+        const planned_day = t.planned_day === prevISO ? todayISO : t.planned_day;
+        const due_at =
+          t.due_at && t.due_at.startsWith(prevISO)
+            ? `${todayISO}${t.due_at.slice(prevISO.length)}`
+            : t.due_at;
+        return { ...t, planned_day, due_at };
+      })
+    );
+  }, [todayISO]);
+
+  const openTaskContext = useCallback((task: Task) => {
+    setActiveTask(task);
+  }, []);
 
   const toggleDone = useCallback((id: string) => {
     setTaskList((prev) =>
@@ -140,7 +172,7 @@ export function useTodayTasks(): TodayTasksResult {
 
   /** Defer: move planned_day to tomorrow, state back to open (F4: no penalty) */
   const deferToTomorrow = useCallback((id: string) => {
-    const nextDay = tomorrowISO();
+    const nextDay = tomorrowISOFrom(frozenDate ?? new Date());
     setTaskList((prev) =>
       prev.map((t) =>
         t.id === id
@@ -148,7 +180,7 @@ export function useTodayTasks(): TodayTasksResult {
           : t
       )
     );
-  }, []);
+  }, [frozenDate]);
 
   const open = taskList.filter(
     (t) => t.planned_day === todayISO && t.state !== "done" && t.state !== "deferred"
@@ -162,7 +194,7 @@ export function useTodayTasks(): TodayTasksResult {
     (t) => t.planned_day === todayISO && t.state !== "deferred"
   ).length;
 
-  const dueTonightCount = open.filter(isDueTonight).length;
+  const dueTonightCount = open.filter((t) => isDueTonight(t, effectiveNow)).length;
 
-  return { tasks: open, allTasks: taskList, doneCount, totalCount, dueTonightCount, toggleDone, deferToTomorrow };
+  return { tasks: open, allTasks: taskList, doneCount, totalCount, dueTonightCount, toggleDone, deferToTomorrow, openTaskContext, activeTask };
 }

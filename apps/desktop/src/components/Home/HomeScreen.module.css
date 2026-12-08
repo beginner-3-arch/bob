@@ -170,6 +170,40 @@
   color: var(--accent-lamp-text);
 }
 
+/* ---- Date / greeting header ------------------------------------- */
+.dateHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 0 2px;
+  flex-shrink: 0;
+}
+
+.dateRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.dateGreeting {
+  font: 600 13px/1 var(--font-sans);
+  color: var(--text-primary);
+}
+
+.dateLabel {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.dateCondition {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.dateConditionDue {
+  color: var(--accent-lamp-text, var(--accent-lamp));
+}
+
 /* ---- Footer note ------------------------------------------------- */
 .footerNote {
   font: 400 11px/1.4 var(--font-sans);
@@ -200,12 +234,39 @@
   font-size: 16px;
 }
 
-/* ---- Pre-ask note ------------------------------------------------ */
-.preAskNote {
-  font: 400 11px/1 var(--font-sans);
-  color: var(--text-muted);
-  padding: 3px 16px 0;
+/* ---- Ask bar wrapper (pills + input row) ------------------------- */
+.askBarWrapper {
+  display: flex;
+  flex-direction: column;
   flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+  padding: 4px 16px 6px;
+  gap: 4px;
+}
+
+/* ---- Suggestion pills ------------------------------------------- */
+.pillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.suggestionPill {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 11px/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 100ms, border-color 100ms, color 100ms;
+}
+
+.suggestionPill:hover {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 
 /* ---- Ask bar ----------------------------------------------------- */
@@ -213,9 +274,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 16px 6px;
-  flex-shrink: 0;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .askInput {

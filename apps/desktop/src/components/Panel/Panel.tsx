@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import styles from "./Panel.module.css";
 import type { PanelScreen } from "../../lib/shellState";
 import type { DemoState } from "../../lib/useDemoMode";
+import type { TodayTasksResult } from "../../lib/useTodayTasks";
 import HomeScreen from "../Home/HomeScreen";
 import AskScreen from "../Ask/AskScreen";
 import FocusScreen from "../Focus/FocusScreen";
@@ -30,6 +31,7 @@ interface PanelProps {
   onClose: () => void;
   onNavigate: (screen: PanelScreen) => void;
   demo: DemoState;
+  todayTasks: TodayTasksResult;
   defaultFocusDuration: 25 | 50 | 75;
 }
 
@@ -46,11 +48,14 @@ export default function Panel({
   screen,
   onClose,
   onNavigate,
-  demo: _demo,
+  demo,
+  todayTasks,
   defaultFocusDuration,
 }: PanelProps) {
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
+  /** Spec 03: task opened for Answer context */
+  const [pendingTaskLabel, setPendingTaskLabel] = useState<string | undefined>(undefined);
   /** Spec 04: tab to open on Home after an Ask suggestion lands */
   const [pendingTab, setPendingTab] = useState<HomeTab | undefined>(undefined);
 
@@ -58,6 +63,11 @@ export default function Panel({
     setPendingQuestion(question);
     onNavigate("ask");
   }
+
+  const handleOpenTask = useCallback((task: import("../../lib/useTodayTasks").Task) => {
+    setPendingTaskLabel(`${task.course} · ${task.title}`);
+    onNavigate("answer");
+  }, [onNavigate]);
 
   function handleAskSubmit(question: string) {
     // TODO spec 05: route to Answer with question
@@ -77,7 +87,10 @@ export default function Panel({
           <HomeScreen
             onNavigate={onNavigate}
             onAsk={handleAsk}
+            onOpenTask={handleOpenTask}
             initialTab={pendingTab}
+            todayTasks={todayTasks}
+            frozenDate={demo.frozenDate}
           />
         );
       case "ask":
@@ -89,7 +102,7 @@ export default function Panel({
             onNavigate={onNavigate}
           />
         );
-      case "answer":    return <ScreenPlaceholder name="Answer" />;
+      case "answer":    return <ScreenPlaceholder name={pendingTaskLabel ? `Answer · ${pendingTaskLabel}` : "Answer"} />;
       case "focus":
         return (
           <FocusScreen

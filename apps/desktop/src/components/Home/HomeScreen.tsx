@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import styles from "./HomeScreen.module.css";
-import { useTodayTasks, formatDue, isDueTonight, type Task } from "../../lib/useTodayTasks";
+import { useTodayTasks, formatDue, isDueTonight, toLocalISO, type Task, type TodayTasksResult } from "../../lib/useTodayTasks";
 import { getEventDays, getEventsForDay, type CalendarEvent } from "../../lib/useCalendarEvents";
 import type { PanelScreen } from "../../lib/shellState";
 
@@ -66,16 +66,17 @@ function TabBar({ active, doneCount, totalCount, onSelect }: TabBarProps) {
 
 interface TaskRowProps {
   task: Task;
+  now?: Date;
   onToggle: (id: string) => void;
   onOpen: (task: Task) => void;
   onDefer?: (id: string) => void;
   showDay?: boolean;
 }
 
-function TaskRow({ task, onToggle, onOpen, onDefer, showDay }: TaskRowProps) {
+function TaskRow({ task, now, onToggle, onOpen, onDefer, showDay }: TaskRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const due = formatDue(task);
-  const tonight = isDueTonight(task);
+  const due = formatDue(task, now);
+  const tonight = isDueTonight(task, now);
   const done = task.state === "done";
 
   return (
@@ -169,6 +170,41 @@ function TaskRow({ task, onToggle, onOpen, onDefer, showDay }: TaskRowProps) {
   );
 }
 
+// ---- Date/greeting header ------------------------------------------
+
+function getGreeting(now: Date): string {
+  const h = now.getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function getDayCondition(dueTonightCount: number): string {
+  if (dueTonightCount === 1) return "One due at 23:59";
+  if (dueTonightCount > 1) return `${dueTonightCount} due tonight`;
+  return "Nothing due today";
+}
+
+function DateHeader({ dueTonightCount, now }: { dueTonightCount: number; now: Date }) {
+  const dateLabel = now.toLocaleDateString(undefined, {
+    weekday: "long", month: "long", day: "numeric",
+  });
+  const condition = getDayCondition(dueTonightCount);
+  const isDeadline = dueTonightCount > 0;
+
+  return (
+    <div className={styles.dateHeader}>
+      <div className={styles.dateRow}>
+        <span className={styles.dateGreeting}>{getGreeting(now)}</span>
+        <span className={styles.dateLabel}>{dateLabel}</span>
+      </div>
+      <span className={`${styles.dateCondition} ${isDeadline ? styles.dateConditionDue : ""}`}>
+        {condition}
+      </span>
+    </div>
+  );
+}
+
 // ---- Section header ------------------------------------------------
 
 function SectionHeader({ dueCount }: { dueCount: number }) {
@@ -179,7 +215,7 @@ function SectionHeader({ dueCount }: { dueCount: number }) {
         <>
           <span className={styles.sectionDot} aria-hidden />
           <span className={styles.sectionLabel}>
-            {dueCount} DUE {dueCount === 1 ? "TONIGHT" : "TONIGHT"}
+            {dueCount} DUE TONIGHT
           </span>
         </>
       )}
@@ -213,9 +249,9 @@ function EventRow({ event }: { event: CalendarEvent }) {
 
 // ---- Calendar view -------------------------------------------------
 
-function CalendarView() {
+function CalendarView({ now }: { now: Date }) {
   const days = getEventDays();
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = toLocalISO(now);
   const [selectedDay, setSelectedDay] = useState<string>(todayISO);
 
   const events = getEventsForDay(selectedDay);
@@ -263,6 +299,7 @@ function CalendarView() {
 
 interface TasksViewProps {
   allTasks: Task[];
+  now: Date;
   doneCount: number;
   totalCount: number;
   onToggle: (id: string) => void;
@@ -270,8 +307,8 @@ interface TasksViewProps {
   onDefer: (id: string) => void;
 }
 
-function TasksView({ allTasks, doneCount, totalCount, onToggle, onOpen, onDefer }: TasksViewProps) {
-  const todayISO = new Date().toISOString().slice(0, 10);
+function TasksView({ allTasks, now, doneCount, totalCount, onToggle, onOpen, onDefer }: TasksViewProps) {
+  const todayISO = toLocalISO(now);
 
   const openTasks = allTasks.filter(
     (t) => t.state !== "done" && t.state !== "deferred"
@@ -291,10 +328,11 @@ function TasksView({ allTasks, doneCount, totalCount, onToggle, onOpen, onDefer 
         {openTasks.length === 0 ? (
           <p className={styles.emptyState}>All done! Nothing open.</p>
         ) : (
-          openTasks.map((t) => (
+            openTasks.map((t) => (
             <TaskRow
               key={t.id}
               task={t}
+              now={now}
               onToggle={onToggle}
               onOpen={onOpen}
               onDefer={onDefer}
@@ -316,6 +354,7 @@ function TasksView({ allTasks, doneCount, totalCount, onToggle, onOpen, onDefer 
               <TaskRow
                 key={t.id}
                 task={t}
+                now={now}
                 onToggle={onToggle}
                 onOpen={onOpen}
               />
@@ -327,7 +366,13 @@ function TasksView({ allTasks, doneCount, totalCount, onToggle, onOpen, onDefer 
   );
 }
 
-// ---- Ask bar -------------------------------------------------------
+// ---- Ask bar with suggestion pills ---------------------------------
+
+const HOME_SUGGESTIONS = [
+  "what's due tonight?",
+  "check my assignments",
+  "why is my queue empty?",
+] as const;
 
 interface AskBarProps {
   onSubmit: (q: string) => void;
@@ -336,38 +381,58 @@ interface AskBarProps {
 
 function AskBar({ onSubmit, onFocus }: AskBarProps) {
   const [value, setValue] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  function submit() {
-    const q = value.trim();
-    if (!q) return;
-    onSubmit(q);
+  function submit(q?: string) {
+    const text = (q ?? value).trim();
+    if (!text) return;
+    onSubmit(text);
     setValue("");
   }
 
+  function handlePill(label: string) {
+    submit(label);
+  }
+
   return (
-    <div className={styles.askBar}>
-      <input
-        className={styles.askInput}
-        type="text"
-        placeholder="Ask Lumi…"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onFocus={onFocus}
-        onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
-        aria-label="Ask Lumi"
-      />
-      <button
-        className={`${styles.askSend} ${value.trim() ? styles.askSendActive : ""}`}
-        aria-label="Send"
-        onClick={submit}
-        disabled={!value.trim()}
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-          <path d="M7 12V2M7 2L3 6M7 2L11 6"
-            stroke="currentColor" strokeWidth="1.5"
-            strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+    <div className={styles.askBarWrapper}>
+      <div className={styles.pillRow}>
+        {HOME_SUGGESTIONS.map((s) => (
+          <button
+            key={s}
+            className={styles.suggestionPill}
+            tabIndex={0}
+            onClick={() => handlePill(s)}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+      <div className={styles.askBar}>
+        <input
+          ref={inputRef}
+          className={styles.askInput}
+          type="text"
+          placeholder="Ask Lumi…"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onFocus={onFocus}
+          onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
+          aria-label="Ask Lumi"
+        />
+        <button
+          className={`${styles.askSend} ${value.trim() ? styles.askSendActive : ""}`}
+          aria-label="Send"
+          onClick={() => submit()}
+          disabled={!value.trim()}
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+            <path d="M7 12V2M7 2L3 6M7 2L11 6"
+              stroke="currentColor" strokeWidth="1.5"
+              strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
     </div>
   );
 }
@@ -377,13 +442,22 @@ function AskBar({ onSubmit, onFocus }: AskBarProps) {
 interface HomeScreenProps {
   onNavigate?: (screen: PanelScreen) => void;
   onAsk: (question?: string) => void;
+  /** Spec 03: direct task click → Answer with task context */
+  onOpenTask?: (task: Task) => void;
   /** Spec 04: allow external callers (Ask→answer) to force a tab */
   initialTab?: Tab;
+  /** Shared task state from App so notch summary stays in sync */
+  todayTasks?: TodayTasksResult;
+  /** Frozen story clock when demo mode is active */
+  frozenDate?: Date | null;
 }
 
-export default function HomeScreen({ onAsk, initialTab }: HomeScreenProps) {
+export default function HomeScreen({ onAsk, onOpenTask, initialTab, todayTasks, frozenDate = null }: HomeScreenProps) {
   const [tab, setTab] = useState<Tab>(() => initialTab ?? readTab());
-  const { tasks, allTasks, doneCount, totalCount, dueTonightCount, toggleDone, deferToTomorrow } = useTodayTasks();
+  const fallbackTodayTasks = useTodayTasks(frozenDate);
+  const { tasks, allTasks, doneCount, totalCount, dueTonightCount, toggleDone, deferToTomorrow } =
+    todayTasks ?? fallbackTodayTasks;
+  const now = frozenDate ?? new Date();
 
   // Keep tab in sync with external force (e.g. Answer screen switching to calendar)
   useEffect(() => {
@@ -399,7 +473,11 @@ export default function HomeScreen({ onAsk, initialTab }: HomeScreenProps) {
   }
 
   function handleOpenTask(task: Task) {
-    onAsk(`Tell me about ${task.course} · ${task.title}`);
+    if (onOpenTask) {
+      onOpenTask(task);
+    } else {
+      onAsk(`Tell me about ${task.course} · ${task.title}`);
+    }
   }
 
   return (
@@ -416,6 +494,7 @@ export default function HomeScreen({ onAsk, initialTab }: HomeScreenProps) {
       <div className={styles.body}>
         {tab === "today" && (
           <>
+            <DateHeader dueTonightCount={dueTonightCount} now={now} />
             <SectionHeader dueCount={dueTonightCount} />
             <div className={styles.taskList}>
               {tasks.length === 0 ? (
@@ -425,6 +504,7 @@ export default function HomeScreen({ onAsk, initialTab }: HomeScreenProps) {
                   <TaskRow
                     key={t.id}
                     task={t}
+                    now={now}
                     onToggle={toggleDone}
                     onOpen={handleOpenTask}
                   />
@@ -434,11 +514,12 @@ export default function HomeScreen({ onAsk, initialTab }: HomeScreenProps) {
           </>
         )}
 
-        {tab === "calendar" && <CalendarView />}
+        {tab === "calendar" && <CalendarView now={now} />}
 
         {tab === "tasks" && (
           <TasksView
             allTasks={allTasks}
+            now={now}
             doneCount={doneCount}
             totalCount={totalCount}
             onToggle={toggleDone}
@@ -448,10 +529,7 @@ export default function HomeScreen({ onAsk, initialTab }: HomeScreenProps) {
         )}
       </div>
 
-      {/* Pre-ask caption + ask bar — always visible */}
-      <p className={styles.preAskNote}>
-        Lumi can open your calendar or a task. It never opens a feed.
-      </p>
+      {/* Ask bar with suggestion pills — always visible */}
       <AskBar
         onSubmit={(q) => onAsk(q)}
         onFocus={() => onAsk()}

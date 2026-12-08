@@ -7,9 +7,9 @@ import type { PanelScreen } from "../../lib/shellState";
 type SwitchTab = "calendar" | "tasks" | null;
 
 const SUGGESTIONS: Array<{ label: string; switchTab: SwitchTab }> = [
-  { label: "what's my schedule today?",  switchTab: "calendar" },
-  { label: "check my assignments",        switchTab: "tasks"    },
-  { label: "why is my queue empty?",      switchTab: null       },
+  { label: "what's due tonight?",        switchTab: null       },
+  { label: "check my assignments",       switchTab: "tasks"    },
+  { label: "why is my queue empty?",     switchTab: null       },
 ];
 
 // ---- Ask bar (shared with HomeScreen, self-contained here) ---------
