@@ -1,16 +1,33 @@
 import { useState } from "react";
 import styles from "./AskScreen.module.css";
 import type { PanelScreen } from "../../lib/shellState";
+import type { Task } from "../../lib/useTodayTasks";
 
 // ---- Suggestion pills (spec 04: tab routing) -----------------------
 // switchTab values: "calendar" | "tasks" | null (stay on current tab)
 type SwitchTab = "calendar" | "tasks" | null;
 
-const SUGGESTIONS: Array<{ label: string; switchTab: SwitchTab }> = [
+const DEFAULT_SUGGESTIONS: Array<{ label: string; switchTab: SwitchTab }> = [
   { label: "what's my schedule today?",  switchTab: "calendar" },
   { label: "check my assignments",       switchTab: "tasks"    },
   { label: "what's due tonight?",        switchTab: null       },
 ];
+
+/** Context-aware pills when a task is active (spec 05: "di Answer task BFS → pills…") */
+function getContextSuggestions(task: Task): Array<{ label: string; switchTab: SwitchTab }> {
+  if (task.course === "CS204") {
+    return [
+      { label: "explain line 40",    switchTab: null },
+      { label: "find a buddy",       switchTab: null },
+      { label: "what's due tonight?", switchTab: null },
+    ];
+  }
+  return [
+    { label: `help with ${task.course} · ${task.title}`, switchTab: null },
+    { label: "find a buddy",        switchTab: null },
+    { label: "what's due tonight?", switchTab: null },
+  ];
+}
 
 // ---- Ask bar (shared with HomeScreen, self-contained here) ---------
 interface AskBarProps {
@@ -63,31 +80,23 @@ interface AskScreenProps {
   /** Spec 04: switch to Home with a specific tab after submitting */
   onSwitchTab?: (tab: "calendar" | "tasks") => void;
   onNavigate?: (screen: PanelScreen) => void;
+  /** Spec 05: active task context — drives context-aware suggestion pills */
+  activeTask?: Task | null;
 }
 
-function resolveSwitchTab(q: string, explicit?: SwitchTab): SwitchTab {
-  if (explicit !== undefined) return explicit;
-  const normalized = q.trim().toLowerCase();
-  const matched = SUGGESTIONS.find((s) => s.label.toLowerCase() === normalized);
-  if (matched) return matched.switchTab;
-  if (normalized.includes("schedule") || normalized.includes("calendar")) return "calendar";
-  if (normalized.includes("assignment") || normalized.includes("tasks")) return "tasks";
-  return null;
-}
-
-export default function AskScreen({ initialQuestion = "", onSubmit, onSwitchTab }: AskScreenProps) {
+export default function AskScreen({ initialQuestion = "", onSubmit, activeTask }: AskScreenProps) {
   const [query, setQuery] = useState(initialQuestion);
 
-  function handleSubmit(q: string, switchTab?: SwitchTab) {
+  const SUGGESTIONS = activeTask
+    ? getContextSuggestions(activeTask)
+    : DEFAULT_SUGGESTIONS;
+
+  function handleSubmit(q: string) {
     onSubmit(q);
-    const targetTab = resolveSwitchTab(q, switchTab);
-    if (targetTab && onSwitchTab) {
-      onSwitchTab(targetTab);
-    }
   }
 
   function handleSuggestion(s: typeof SUGGESTIONS[number]) {
-    handleSubmit(s.label, s.switchTab);
+    handleSubmit(s.label);
   }
 
   // Current day context (spec 03: "X things, Y due 23:59")

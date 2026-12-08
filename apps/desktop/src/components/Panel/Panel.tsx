@@ -6,6 +6,7 @@ import type { TodayTasksResult } from "../../lib/useTodayTasks";
 import HomeScreen from "../Home/HomeScreen";
 import AskScreen from "../Ask/AskScreen";
 import FocusScreen from "../Focus/FocusScreen";
+import AnswerScreen from "../Answer/AnswerScreen";
 
 type HomeTab = "today" | "calendar" | "tasks";
 
@@ -54,8 +55,10 @@ export default function Panel({
 }: PanelProps) {
   /** Pre-filled ask query carried from HomeScreen → AskScreen */
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>(undefined);
-  /** Spec 03: task opened for Answer context */
-  const [pendingTaskLabel, setPendingTaskLabel] = useState<string | undefined>(undefined);
+  /** Spec 05: last submitted question (for Answer screen) */
+  const [activeQuestion, setActiveQuestion] = useState<string>("");
+  /** Active task passed to AnswerScreen for context + hint engine */
+  const [activeTask, setActiveTask] = useState<import("../../lib/useTodayTasks").Task | null>(null);
   /** Spec 04: tab to open on Home after an Ask suggestion lands */
   const [pendingTab, setPendingTab] = useState<HomeTab | undefined>(undefined);
 
@@ -72,13 +75,13 @@ export default function Panel({
   }
 
   const handleOpenTask = useCallback((task: import("../../lib/useTodayTasks").Task) => {
-    setPendingTaskLabel(`${task.course} · ${task.title}`);
+    setActiveTask(task);
+    setActiveQuestion(`Tell me about ${task.course} · ${task.title}`);
     navigateTo("answer");
   }, [navigateTo]);
 
   function handleAskSubmit(question: string) {
-    // TODO spec 05: route to Answer with question
-    console.log("[ask]", question);
+    setActiveQuestion(question);
     navigateTo("answer");
   }
 
@@ -107,13 +110,25 @@ export default function Panel({
             onSubmit={handleAskSubmit}
             onSwitchTab={handleSwitchTab}
             onNavigate={onNavigate}
+            activeTask={activeTask}
           />
         );
-      case "answer":    return <ScreenPlaceholder name={pendingTaskLabel ? `Answer · ${pendingTaskLabel}` : "Answer"} />;
+      case "answer":
+        return (
+          <AnswerScreen
+            question={activeQuestion}
+            task={activeTask}
+            scripted={demo.active}
+            onStartFocus={() => navigateTo("focus")}
+            onFindBuddy={() => navigateTo("buddy")}
+            onSwitchTab={handleSwitchTab}
+          />
+        );
       case "focus":
         return (
           <FocusScreen
             defaultDuration={defaultFocusDuration}
+            taskLabel={activeTask ? `${activeTask.course} · ${activeTask.title} · deep work` : undefined}
             onEndGently={() => onNavigate("checkin")}
             onComplete={() => onNavigate("checkin")}
           />

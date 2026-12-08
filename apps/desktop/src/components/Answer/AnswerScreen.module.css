@@ -1,0 +1,252 @@
+/* AnswerScreen — Spec 05 */
+
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---- Ambient editor (behind overlay) ------------------------------ */
+
+.editorAmbient {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  /* dim it so the answer overlay reads clearly */
+  opacity: 0.28;
+}
+
+.editorTab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  font: 500 11px/1 var(--font-mono);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.editorTabDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-lamp);
+  flex-shrink: 0;
+}
+
+.editorScroll {
+  flex: 1;
+  overflow: hidden;
+}
+
+.editorCode {
+  font: 400 11px/1.6 var(--font-mono);
+  color: var(--text-secondary);
+  padding: 4px 0;
+}
+
+.codeLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  padding: 0 8px;
+  min-height: 17.6px; /* 11 * 1.6 */
+  transition: background 150ms;
+}
+
+.codeLineHL {
+  background: color-mix(in srgb, var(--accent-lamp) 18%, transparent);
+}
+
+.lineNo {
+  min-width: 28px;
+  text-align: right;
+  margin-right: 10px;
+  color: var(--text-muted);
+  font-size: 10px;
+  flex-shrink: 0;
+  line-height: 1.6;
+  user-select: none;
+}
+
+.lineText {
+  flex: 1;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Reading bar (loading state) ---------------------------------- */
+
+.readingBarWrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.readingBarTrack {
+  width: 160px;
+  height: 2px;
+  background: var(--border-subtle);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.readingBarFill {
+  height: 100%;
+  background: var(--accent-lamp);
+  border-radius: 2px;
+  /* bounce between 0% and 100% over 750ms (600–900ms range) */
+  animation: barSweep 750ms ease-in-out infinite alternate;
+  transform-origin: left;
+}
+
+@keyframes barSweep {
+  from { width: 0%;   margin-left: 0; }
+  to   { width: 60%;  margin-left: 40%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .readingBarFill {
+    animation: none;
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+.readingLabel {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+/* ---- Answer overlay ----------------------------------------------- */
+
+.answerOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px 0;
+  /* frosted overlay so editor shows through subtly */
+  background: color-mix(in srgb, var(--bg-canvas) 88%, transparent);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.answerHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.readingChip {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-lamp-text);
+  background: color-mix(in srgb, var(--accent-lamp) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-lamp) 30%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+}
+
+.taskChip {
+  font: 400 11px/1 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+/* ---- Hint text --------------------------------------------------- */
+
+.hintBody {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  min-height: 0;
+}
+
+.hintText {
+  font: 400 15px/1.55 var(--font-sans);
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  max-width: 580px;
+}
+
+.cursor {
+  display: inline-block;
+  color: var(--accent-lamp);
+  animation: blink 900ms step-end infinite;
+  margin-left: 1px;
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor { animation: none; }
+}
+
+/* ---- CTA row ----------------------------------------------------- */
+
+.ctaRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 10px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 8px;
+}
+
+.ctaPrimary {
+  height: 32px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--accent-lamp);
+  color: var(--on-accent);
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: opacity 100ms;
+}
+
+.ctaPrimary:hover {
+  opacity: 0.88;
+}
+
+.ctaSecondary {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms;
+}
+
+.ctaSecondary:hover {
+  background: var(--bg-raised);
+}
